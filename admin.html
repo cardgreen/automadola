@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AutomaDólar · Administração</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=3">
+<style>
+  body{background:#070a08}
+  .adm{max-width:1200px;margin:0 auto;padding:20px max(4vw,16px) 60px}
+  .adm-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .adm h1{font:700 clamp(22px,3vw,30px) Sora,sans-serif;margin:0}
+  .adm h2{font:700 18px Sora,sans-serif;margin:0 0 10px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .card .v{font:700 24px Sora,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .sec{margin-top:18px}
+  .cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #1d241f;vertical-align:top}
+  th{color:var(--mut);font-weight:500;font-size:13px}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .scroll{overflow-x:auto}
+  .alerta{border-color:#5b1f1f;background:#1a0f0f}
+  .ok-b{border-color:#1f5b33}
+  .formg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+  select{min-height:48px;border-radius:12px;border:1px solid #2b332e;background:#0f1411;color:#fff;font:500 16px Inter,sans-serif;padding:0 10px}
+  .note{font-size:13px;color:var(--mut);margin:8px 0 0}
+  .chip{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;background:#1b221d}
+  .chip.on{background:#14532d;color:#86efac}.chip.pa{background:#3b2a07;color:#fcd34d}
+  @media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<main id="login" class="login" hidden>
+  <div class="login-card">
+    <div class="brand big"><span class="logo-mark"></span>AUTOMA <b>DÓLAR</b></div>
+    <p class="tag">Painel administrativo do simulador</p>
+    <form id="fLogin" novalidate>
+      <label>E-mail<input id="iEmail" type="email" autocomplete="email" required></label>
+      <label>Senha<input id="iSenha" type="password" autocomplete="current-password" required></label>
+      <div class="err" id="lErr" role="alert"></div>
+      <button class="bt g full" id="bEntrar">Entrar</button>
+    </form>
+  </div>
+</main>
+
+<div class="adm" id="painel" hidden>
+  <div class="adm-top">
+    <div><div class="brand"><span class="logo-mark"></span>AUTOMA <b>DÓLAR</b> · administração</div><h1 id="titulo">Monitoramento do simulador</h1></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" id="bAtualizar">Atualizar</button><button class="bt" id="bSair">Sair</button></div>
+  </div>
+  <p class="note" id="negado" hidden>Esta conta não tem acesso administrativo.</p>
+
+  <div id="conteudo" hidden>
+    <div class="card" id="cPausa">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+        <div><b id="pausaT" style="font-family:Sora">Robôs operando normalmente</b><div class="note" id="pausaD">Parada emergencial desliga todos os robôs e encerra as operações abertas no preço atual.</div></div>
+        <button class="bt r" id="bPausa">PARADA EMERGENCIAL</button>
+      </div>
+    </div>
+
+    <div class="grid sec">
+      <div class="card"><span class="lab">CLIENTES</span><div class="v" id="mCli">—</div></div>
+      <div class="card"><span class="lab">ROBÔS LIGADOS</span><div class="v" id="mLig">—</div></div>
+      <div class="card"><span class="lab">OPERAÇÕES ABERTAS</span><div class="v" id="mAb">—</div></div>
+      <div class="card"><span class="lab">OPERAÇÕES FECHADAS</span><div class="v" id="mTot">—</div></div>
+      <div class="card"><span class="lab">POSITIVAS / NEGATIVAS</span><div class="v" id="mWL">—</div></div>
+      <div class="card"><span class="lab">ASSERTIVIDADE</span><div class="v" id="mAss">—</div></div>
+      <div class="card"><span class="lab">RESULTADO LÍQUIDO (SIMULADO)</span><div class="v" id="mRes">—</div></div>
+      <div class="card"><span class="lab">TAXAS SIMULADAS</span><div class="v" id="mTx">—</div></div>
+    </div>
+
+    <div class="cols sec">
+      <div class="card">
+        <h2>Estratégia ativa e controle de risco</h2>
+        <div class="formg">
+          <label>Estratégia<select id="fEst"></select></label>
+          <label>Velas<select id="fInt"><option value="1h">1 hora</option><option value="15m">15 minutos</option></select></label>
+          <label>Risco por operação (%)<input id="fRisco" type="number" min="0.1" max="2" step="0.1"></label>
+        </div>
+        <div class="formg" id="fParams"></div>
+        <button class="bt g" id="bSalvar">Salvar estratégia</button>
+        <p class="note" id="estDesc"></p>
+        <p class="note">O risco limita quanto do saldo virtual cada operação pode perder se o stop for acionado (máximo 2%). O painel não altera saldos nem resultados: eles vêm só do preço real do mercado.</p>
+      </div>
+      <div class="card">
+        <h2>Desempenho por estratégia (operações simuladas)</h2>
+        <div class="scroll"><table><thead><tr><th>Estratégia</th><th class="n">Ops</th><th class="n">Acerto</th><th class="n">Resultado</th></tr></thead><tbody id="tEst"></tbody></table></div>
+        <p class="note">Hoje: <span id="mHoje">—</span></p>
+      </div>
+    </div>
+
+    <div class="card sec">
+      <h2>Backtests com histórico real da Binance (BTC/USDT)</h2>
+      <p class="note" style="margin:0 0 8px">Parâmetros escolhidos nos primeiros 2/3 do período e medidos nos últimos 1/3 (período de teste, que a escolha não viu). Inclui taxa de 0,04% e deslizamento de 0,02% por lado, risco de 1% por operação.</p>
+      <div class="scroll"><table><thead><tr><th>Estratégia</th><th>Velas</th><th>Período</th><th class="n">Ops</th><th class="n">Acerto</th><th class="n">Fator de lucro</th><th class="n">Retorno</th><th class="n">Queda máx.</th><th class="n">Só segurar BTC</th></tr></thead><tbody id="tBt"></tbody></table></div>
+    </div>
+
+    <div class="card sec">
+      <h2>Clientes</h2>
+      <div class="scroll"><table><thead><tr><th>Cliente</th><th>Robô</th><th class="n">Saldo virtual</th><th class="n">Resultado</th><th class="n">Ops</th><th class="n">Acerto</th><th></th></tr></thead><tbody id="tCli"></tbody></table></div>
+    </div>
+
+    <div class="card sec">
+      <h2>Registro de ações administrativas</h2>
+      <ul class="list" id="lLog"></ul>
+    </div>
+  </div>
+</div>
+
+<div class="dialog" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="dialog-box"><b id="dlgT"></b><p id="dlgP" class="p"></p>
+    <div class="two"><button class="bt" id="dlgNao">Cancelar</button><button class="bt g" id="dlgSim">Confirmar</button></div></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script type="module" src="admin.js?v=3"></script>
+</body>
+</html>

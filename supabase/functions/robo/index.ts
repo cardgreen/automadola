@@ -1,7 +1,8 @@
-// AutomaDólar — robô em modo demonstração.
-// Usa preços REAIS da Binance e capital SIMULADO. O resultado de cada operação
-// vem só do movimento real do preço entre a entrada e a saída, menos as taxas.
+// AutomaDólar — robô SIMULADO.
+// Preços reais da Binance, capital virtual. A decisão usa o mesmo núcleo (motor.js) dos backtests.
+// Nenhum resultado é escolhido: cada operação fecha só por stop, alvo, tempo ou desligamento, no preço real do momento.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { ESTRATEGIAS, atr, planejarEntrada, resultadoOperacao, comSlippage, CUSTOS_PADRAO } from "./motor.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -9,13 +10,12 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const HOSTS = ["https://data-api.binance.vision", "https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com"];
-const DURACAO_MS = 60_000;      // cada operação fica aberta ~1 minuto
-const PARTE_DO_SALDO = 0.10;    // 10% do saldo por operação
-const ALAVANCAGEM = 10;         // alavancagem simulada
-const TAXA_POR_LADO = 0.0004;   // 0,04% na entrada e 0,04% na saída
+const MS = { "15m": 900_000, "1h": 3_600_000 } as Record<string, number>;
+const ATRASO_MAX_ENTRADA = 5 * 60_000; // só entra se o sinal for de uma vela que fechou há menos de 5 minutos
 
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 const r2 = (n: number) => Math.round(n * 100) / 100;
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 async function binance(path: string) {
   let erro: unknown;
@@ -29,90 +29,117 @@ async function binance(path: string) {
   throw erro;
 }
 
-async function mercado(par: string) {
+type Vela = { t: number; o: number; h: number; l: number; c: number };
+async function mercado(par: string, intervalo: string) {
   const [k, t] = await Promise.all([
-    binance(`/api/v3/klines?symbol=${par}&interval=1m&limit=30`),
-    binance(`/api/v3/ticker/24hr?symbol=${par}`),
+    binance(`/api/v3/klines?symbol=${par}&interval=${intervalo}&limit=400`),
+    binance(`/api/v3/ticker/price?symbol=${par}`),
   ]);
-  const fechamentos = (k as unknown[][]).map((c) => Number(c[4]));
-  return { par, preco: Number(t.lastPrice), variacao24h: Number(t.priceChangePercent), fechamentos };
+  const agora = Date.now();
+  const fechadas: Vela[] = (k as unknown[][]).filter((c) => Number(c[6]) < agora)
+    .map((c) => ({ t: Number(c[0]), o: +c[1]!, h: +c[2]!, l: +c[3]!, c: +c[4]! }));
+  return { preco: Number(t.price), fechadas, agora };
 }
 
-const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+async function config() {
+  const { data } = await admin.from("estrategia_config").select("*").eq("id", 1).single();
+  return data;
+}
 
-async function processar(userId: string, cache: Map<string, Awaited<ReturnType<typeof mercado>>>) {
-  const { data: conta } = await admin.from("contas").select("*").eq("user_id", userId).single();
-  if (!conta || conta.modo !== "demo") return { estado: "desligado" };
-  const { data: aberta } = await admin.from("operacoes").select("*").eq("user_id", userId).eq("status", "aberta").maybeSingle();
-  // Robô desligado e sem operação aberta: nada a fazer.
-  if (!conta.robo_ligado && !aberta) return { estado: "desligado" };
-  if (!cache.has(conta.par)) cache.set(conta.par, await mercado(conta.par));
-  const m = cache.get(conta.par)!;
+async function status(userId: string, s: string, detalhe: string | null) {
+  await admin.from("contas").update({ status: s, status_detalhe: detalhe, status_em: new Date().toISOString() }).eq("user_id", userId);
+}
+
+async function fechar(aberta: any, preco: number, motivo: string) {
+  const saida = comSlippage(preco, aberta.lado, false, CUSTOS_PADRAO);
+  const r = resultadoOperacao({ lado: aberta.lado, entrada: +aberta.preco_entrada, saida, nocional: +aberta.valor, custos: CUSTOS_PADRAO });
+  const resultado = Math.max(r2(r.liquido), -Number(aberta.valor));
+  const { data } = await admin.from("operacoes").update({
+    preco_saida: saida, taxas: r.taxas, resultado, status: "fechada", fechada_em: new Date().toISOString(), motivo_saida: motivo,
+  }).eq("id", aberta.id).eq("status", "aberta").select("id");
+  if (data?.length) await admin.rpc("aplicar_resultado", { p_user: aberta.user_id, p_valor: resultado });
+  return resultado;
+}
+
+const TXT_SAIDA: Record<string, string> = { alvo: "Alvo atingido", stop: "Stop de proteção acionado", tempo: "Tempo máximo da operação", desligado: "Robô desligado", pausa: "Parada emergencial" };
+
+async function processar(conta: any, cfg: any, m: Awaited<ReturnType<typeof mercado>>, sinal: any, atrUlt: number) {
+  const { data: aberta } = await admin.from("operacoes").select("*").eq("user_id", conta.user_id).eq("status", "aberta").maybeSingle();
+  const p = { ...ESTRATEGIAS[cfg.estrategia].padrao, ...cfg.params };
 
   if (aberta) {
-    // Ao desligar, a operação aberta é encerrada no preço atual.
-    if (conta.robo_ligado && Date.now() - new Date(aberta.aberta_em).getTime() < DURACAO_MS) return { estado: "em_andamento" };
-    const nocional = Number(aberta.valor) * aberta.alavancagem;
-    const mov = (m.preco / Number(aberta.preco_entrada) - 1) * (aberta.lado === "compra" ? 1 : -1);
-    const taxas = nocional * TAXA_POR_LADO * 2;
-    const resultado = Math.max(r2(nocional * mov - taxas), -Number(aberta.valor));
-    const { data: fechou } = await admin.from("operacoes").update({
-      preco_saida: m.preco, taxas, resultado, status: "fechada", fechada_em: new Date().toISOString(),
-    }).eq("id", aberta.id).eq("status", "aberta").select("id");
-    if (fechou?.length) {
-      await admin.rpc("aplicar_resultado", { p_user: userId, p_valor: resultado });
+    let motivo: string | null = null;
+    if (cfg.pausado) motivo = "pausa";
+    else if (!conta.robo_ligado) motivo = "desligado";
+    else if (aberta.stop != null && (aberta.lado === "compra" ? m.preco <= +aberta.stop : m.preco >= +aberta.stop)) motivo = "stop";
+    else if (aberta.alvo != null && (aberta.lado === "compra" ? m.preco >= +aberta.alvo : m.preco <= +aberta.alvo)) motivo = "alvo";
+    else if (Date.now() - Date.parse(aberta.aberta_em) >= (p.max_velas || 1) * (MS[aberta.intervalo] ?? MS[cfg.intervalo])) motivo = "tempo";
+    if (motivo) {
+      const res = await fechar(aberta, m.preco, TXT_SAIDA[motivo]);
+      if (conta.robo_ligado && !cfg.pausado) await status(conta.user_id, "buscando", `Operação #${String(aberta.numero).padStart(3, "0")} encerrada (${TXT_SAIDA[motivo].toLowerCase()}): ${res >= 0 ? "+" : "−"} US$ ${Math.abs(res).toFixed(2)}. Buscando a próxima oportunidade.`);
+      return;
     }
-    return { estado: "finalizada", resultado };
+    if (conta.status !== "em_operacao") await status(conta.user_id, "em_operacao", `Operação em andamento: ${aberta.lado === "compra" ? "compra" : "venda"} de BTC.`);
+    return;
   }
-  if (!conta.robo_ligado) return { estado: "desligado" };
+  if (!conta.robo_ligado || cfg.pausado) return;
 
-  const saldo = Number(conta.saldo);
-  if (saldo < 1) {
-    await admin.from("contas").update({ robo_ligado: false }).eq("user_id", userId);
-    return { estado: "sem_saldo" };
+  const ult = m.fechadas[m.fechadas.length - 1];
+  const fimUlt = ult.t + MS[cfg.intervalo];
+  const jaAvaliada = conta.ultima_vela && Date.parse(conta.ultima_vela) >= ult.t;
+  if (!jaAvaliada) await admin.from("contas").update({ ultima_vela: new Date(ult.t).toISOString() }).eq("user_id", conta.user_id);
+
+  if (sinal && !jaAvaliada && Date.now() - fimUlt < ATRASO_MAX_ENTRADA) {
+    const saldo = Number(conta.saldo);
+    const entrada = comSlippage(m.preco, sinal.lado, true, CUSTOS_PADRAO);
+    const plano = planejarEntrada({ lado: sinal.lado, preco: entrada, atrValor: atrUlt, saldo, risco: Number(cfg.risco), stop_atr: p.stop_atr, alvo_r: p.alvo_r });
+    if (plano) {
+      const { count } = await admin.from("operacoes").select("id", { count: "exact", head: true }).eq("user_id", conta.user_id);
+      const { error } = await admin.from("operacoes").insert({
+        user_id: conta.user_id, numero: (count ?? 0) + 1, par: conta.par, lado: sinal.lado, valor: r2(plano.nocional), alavancagem: 1,
+        preco_entrada: entrada, stop: plano.stop, alvo: plano.alvo, estrategia: cfg.estrategia, intervalo: cfg.intervalo,
+        motivo_entrada: sinal.motivo, vela_sinal: new Date(ult.t).toISOString(), simulado: true,
+      });
+      if (!error) { await status(conta.user_id, "em_operacao", `Oportunidade encontrada: ${sinal.motivo}.`); return; }
+    }
   }
-  // Estratégia simples de tendência: preço acima da média dos últimos 10 minutos = compra; abaixo = venda.
-  const ult = m.fechamentos.slice(-10);
-  const media = ult.reduce((a, b) => a + b, 0) / ult.length;
-  const lado = m.preco >= media ? "compra" : "venda";
-  const { count } = await admin.from("operacoes").select("id", { count: "exact", head: true }).eq("user_id", userId);
-  const { error } = await admin.from("operacoes").insert({
-    user_id: userId, numero: (count ?? 0) + 1, par: conta.par, lado,
-    valor: r2(Math.max(1, saldo * PARTE_DO_SALDO)), alavancagem: ALAVANCAGEM, preco_entrada: m.preco,
-  });
-  return { estado: error ? "em_andamento" : "aberta" };
+  const prox = new Date(fimUlt + MS[cfg.intervalo]).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  const det = `Analisando o mercado. Próxima verificação às ${prox}.`;
+  if (conta.status !== "buscando" || conta.status_detalhe !== det) await status(conta.user_id, "buscando", det);
+}
+
+async function ciclo(soUser?: string) {
+  const cfg = await config();
+  const est = ESTRATEGIAS[cfg.estrategia];
+  let q = admin.from("contas").select("*");
+  if (soUser) q = q.eq("user_id", soUser);
+  const [{ data: contas }, { data: abertas }] = await Promise.all([q, admin.from("operacoes").select("user_id").eq("status", "aberta")]);
+  const comAberta = new Set((abertas ?? []).map((a) => a.user_id));
+  const alvo = (contas ?? []).filter((c) => c.robo_ligado || comAberta.has(c.user_id));
+  if (!alvo.length) return 0;
+  const m = await mercado("BTCUSDT", cfg.intervalo);
+  const p = { ...est.padrao, ...cfg.params };
+  const i = m.fechadas.length - 1;
+  const sinal = est.preparar(m.fechadas, p)(i);
+  const atrUlt = atr(m.fechadas, 14)[i] ?? 0;
+  let n = 0;
+  for (const c of alvo) { try { await processar(c, cfg, m, sinal, atrUlt); n++; } catch (e) { console.error(c.user_id, e); } }
+  return n;
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const body = await req.json().catch(() => ({}));
-    const acao = body.acao ?? "passo";
-
-    if (acao === "ciclo") {
-      const { data: cfg } = await admin.from("config_interna").select("valor").eq("chave", "cron_secret").single();
-      const seg = cfg?.valor;
-      if (!seg || req.headers.get("x-cron-secret") !== seg) return json({ erro: "não autorizado" }, 401);
-      const [{ data: ligadas }, { data: abertas }] = await Promise.all([
-        admin.from("contas").select("user_id").eq("robo_ligado", true).eq("modo", "demo").limit(500),
-        admin.from("operacoes").select("user_id").eq("status", "aberta").limit(500),
-      ]);
-      const contas = [...new Set([...(ligadas ?? []), ...(abertas ?? [])].map((c) => c.user_id))].map((user_id) => ({ user_id }));
-      const cache = new Map();
-      let ok = 0;
-      for (const c of contas ?? []) { try { await processar(c.user_id, cache); ok++; } catch (_) { /* segue */ } }
-      return json({ processadas: ok });
+    if (body.acao === "ciclo") {
+      const { data: s } = await admin.from("config_interna").select("valor").eq("chave", "cron_secret").single();
+      if (!s?.valor || req.headers.get("x-cron-secret") !== s.valor) return json({ erro: "não autorizado" }, 401);
+      return json({ processadas: await ciclo() });
     }
-
     const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
     const { data: u } = await admin.auth.getUser(token);
     if (!u?.user) return json({ erro: "Faça login" }, 401);
-
-    if (acao === "mercado") {
-      const { data: conta } = await admin.from("contas").select("par").eq("user_id", u.user.id).single();
-      return json(await mercado(conta?.par ?? "BTCUSDT"));
-    }
-    if (acao === "passo") return json(await processar(u.user.id, new Map()));
+    if (body.acao === "passo") return json({ processadas: await ciclo(u.user.id) });
     return json({ erro: "ação desconhecida" }, 400);
   } catch (e) {
     return json({ erro: String((e as Error)?.message ?? e) }, 500);

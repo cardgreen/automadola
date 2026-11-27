@@ -69,3 +69,48 @@ input{min-height:48px;border-radius:12px;border:1px solid #2b332e;background:#0f
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#1f2a22;border:1px solid #2f3d33;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:6;max-width:90vw}
 .toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){.sheet,.bar i,.toast{transition:none}.on .dot{animation:none}}
+
+/* ===== v3: robô animado e simulador ===== */
+.mut{color:var(--mut)}
+.hero{position:relative;background:radial-gradient(90% 70% at 50% 20%,#0f2a19 0,#111713 70%);border:1px solid #1f3326;border-radius:22px;padding:18px 16px 16px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;overflow:hidden}
+.hero-txt{display:flex;flex-direction:column;gap:4px;min-height:64px}
+.hero-txt b{font:700 21px Sora,sans-serif}
+.hero-txt span{color:#b7c4bb;font-size:14px;max-width:34ch}
+.robo{width:min(220px,60vw);height:auto;overflow:visible}
+.robo .cabeca{stroke:#2f3d35;stroke-width:2}
+.robo .orelha{fill:#1b241f;stroke:#2f3d35;stroke-width:2}
+.robo .antena{stroke:#3a4a40;stroke-width:4;stroke-linecap:round}
+.robo .luz{fill:#4b564f;transition:fill .3s}
+.robo .visor{stroke:#174d2b;stroke-width:2}
+.robo .olho{fill:#22c55e;transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 0 6px #22c55e)}
+.robo .boca{fill:none;stroke:#2f8f55;stroke-width:3;stroke-linecap:round}
+.robo .scan{fill:#4ade80;opacity:0}
+.robo .radar{fill:none;stroke:#22c55e;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}
+.hero[data-estado=desligado] .robo{opacity:.75}
+.hero[data-estado=desligado] .olho{transform:scaleY(.18);fill:#3a5c46;filter:none}
+.hero[data-estado=desligado] .boca{stroke:#2c3d33}
+.hero[data-estado=buscando] .luz{fill:#22c55e;animation:luz 1.2s ease-in-out infinite}
+.hero[data-estado=buscando] .olhos{animation:olhar 3.2s ease-in-out infinite}
+.hero[data-estado=buscando] .scan{animation:scan 2.2s ease-in-out infinite}
+.hero[data-estado=buscando] .radar{animation:radar 2.6s ease-out infinite}
+.hero[data-estado=buscando] .r2{animation-delay:1.3s}
+.hero[data-estado=em_operacao] .luz{fill:#facc15;animation:luz .8s ease-in-out infinite}
+.hero[data-estado=em_operacao] .olho{animation:piscar 4s infinite}
+.hero[data-estado=em_operacao] .radar{animation:radar 4s ease-out infinite}
+.hero[data-estado=em_operacao] .r2{animation-delay:2s}
+.hero[data-estado=pausado] .luz{fill:#f59e0b}
+.hero[data-estado=pausado] .olho{fill:#a16207;transform:scaleY(.4);filter:none}
+@keyframes luz{50%{opacity:.35}}
+@keyframes olhar{0%,100%{transform:translateX(0)}25%{transform:translateX(-12px)}75%{transform:translateX(12px)}}
+@keyframes scan{0%{opacity:.0;transform:translateX(0)}15%{opacity:.35}50%{opacity:.35;transform:translateX(74px)}85%{opacity:.35}100%{opacity:0;transform:translateX(0)}}
+@keyframes radar{0%{opacity:.5;transform:scale(.7)}100%{opacity:0;transform:scale(1.55)}}
+@keyframes piscar{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.1)}}
+.faixa{position:relative;height:8px;border-radius:8px;background:#14532d;margin-top:14px}
+.fx-stop{position:absolute;left:0;top:0;bottom:0;width:33%;background:#5b1f1f;border-radius:8px 0 0 8px}
+.fx-alvo{display:none}
+#oMarca{position:absolute;top:-5px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 8px #fff;left:33%;transition:left .6s}
+.faixa-leg{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px;gap:8px}
+.dialog{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:20px;z-index:20}
+.dialog-box{background:var(--card);border:1px solid #2b332e;border-radius:18px;padding:20px;max-width:360px;width:100%}
+.dialog-box b{font:700 18px Sora,sans-serif}
+@media(prefers-reduced-motion:reduce){.hero *{animation:none!important}}

@@ -1,55 +1,29 @@
-// AutomaDólar — app do cliente (modo demonstração)
-{
-const SUPABASE_URL = "https://lewrwgwcvmpbbuakjyto.supabase.co";
-const SUPABASE_KEY = "sb_publishable_qpTGUKW087qTwrQftXpFVg_cSVgmDBM";
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// AutomaDólar — tela do cliente (simulador)
+import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar, cotacaoAoVivo } from "./config.js";
+import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js";
 
-const $ = (id) => document.getElementById(id);
-const all = (k) => document.querySelectorAll('[data-k="' + k + '"]');
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const usd = (v) => (v < 0 ? "− " : "") + "US$ " + Math.abs(+v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const sinal = (v) => (v > 0 ? "+ " : "") + usd(v);
-const cls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
-const hora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const dataHora = (t) => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const preco = (v) => (+v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const setAll = (k, txt, c) => all(k).forEach((e) => { e.textContent = txt; if (c !== undefined) e.className = c; });
-
-const ETAPAS = [
-  ["Robô ativado", "Conectando ao mercado financeiro."],
-  ["Buscando oportunidades", "Analisando as movimentações do mercado."],
-  ["Operação identificada", "Verificando as condições de entrada."],
-  ["Operação em andamento", "Monitorando o mercado em tempo real."],
-  ["Operação finalizada", "Resultado efetivo registrado no extrato."],
-];
-
-let iniciado = false, user = null, conta = null, ops = [], movs = [], precoAtual = null, ligadoEm = 0, ocupado = false, loop = null;
-
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
+let iniciado = false, user = null, conta = null, cfg = null, ops = [], fechs = [], precoAtual = null, canal = null, loop = null;
 
 /* ---------- LOGIN ---------- */
-let modoCadastro = false;
+let cadastro = false;
 $("bTroca").addEventListener("click", () => {
-  modoCadastro = !modoCadastro;
-  $("lNome").hidden = !modoCadastro;
-  $("bEntrar").textContent = modoCadastro ? "Criar conta" : "Entrar";
-  $("bTroca").textContent = modoCadastro ? "Já tenho conta. Entrar" : "Ainda não tem conta? Criar conta";
-  $("iSenha").autocomplete = modoCadastro ? "new-password" : "current-password";
+  cadastro = !cadastro;
+  $("lNome").hidden = !cadastro;
+  $("bEntrar").textContent = cadastro ? "Criar conta" : "Entrar";
+  $("bTroca").textContent = cadastro ? "Já tenho conta. Entrar" : "Ainda não tem conta? Criar conta";
+  $("iSenha").autocomplete = cadastro ? "new-password" : "current-password";
   $("lErr").textContent = "";
 });
 $("fLogin").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = $("iEmail").value.trim(), senha = $("iSenha").value, nome = $("iNome").value.trim();
-  if (!email || senha.length < 6) { $("lErr").textContent = "Informe o e-mail e uma senha com pelo menos 6 caracteres."; return; }
+  if (!email || senha.length < 8) { $("lErr").textContent = "Informe o e-mail e uma senha com pelo menos 8 caracteres."; return; }
   $("bEntrar").disabled = true; $("lErr").textContent = "";
   try {
-    if (modoCadastro) {
-      const { data, error } = await sb.auth.signUp({ email, password: senha, options: { data: { nome: nome || email.split("@")[0] }, emailRedirectTo: location.href.split("#")[0] } });
+    if (cadastro) {
+      const { data, error } = await sb.auth.signUp({ email, password: senha, options: { data: { nome: nome || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname } });
       if (error) throw error;
-      if (!data.session) {
-        const r = await sb.auth.signInWithPassword({ email, password: senha });
-        if (r.error) { $("lErr").textContent = "Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre."; return; }
-      }
+      if (!data.session) $("lErr").textContent = "Conta criada. Enviamos um link de confirmação para o seu e-mail. Confirme e depois entre.";
     } else {
       const { error } = await sb.auth.signInWithPassword({ email, password: senha });
       if (error) throw error;
@@ -64,175 +38,141 @@ $("bSair").addEventListener("click", () => sb.auth.signOut());
 sb.auth.onAuthStateChange((_ev, session) => {
   const novo = session?.user ?? null;
   if (iniciado && novo?.id === user?.id) return;
-  iniciado = true;
-  user = novo;
+  iniciado = true; user = novo;
   $("login").hidden = !!user; $("app").hidden = !user;
-  clearInterval(loop);
-  if (user) { $("pEmail").textContent = user.email; setTimeout(carregar, 0); loop = setInterval(ciclo, 5000); }
+  clearInterval(loop); if (canal) { sb.removeChannel(canal); canal = null; }
+  if (user) {
+    $("pEmail").textContent = user.email;
+    setTimeout(() => { carregar(); assinar(); }, 0);
+    loop = setInterval(carregar, 15000);
+  }
 });
 
 /* ---------- DADOS ---------- */
 async function carregar() {
-  const [c, o, m] = await Promise.all([
-    sb.from("contas").select("*").single(),
-    sb.from("operacoes").select("*").order("id", { ascending: false }).limit(100),
-    sb.from("movimentos").select("*").order("id", { ascending: false }).limit(50),
+  if (!user) return;
+  const [c, o, f, e] = await Promise.all([
+    sb.from("contas").select("*").maybeSingle(),
+    sb.from("operacoes").select("*").order("id", { ascending: false }).limit(200),
+    sb.from("fechamentos_diarios").select("*").order("dia", { ascending: false }).limit(60),
+    sb.from("estrategia_config").select("estrategia,intervalo,risco,pausado,motivo_pausa").eq("id", 1).maybeSingle(),
   ]);
   if (c.data) conta = c.data;
   if (o.data) ops = o.data;
-  if (m.data) movs = m.data;
+  if (f.data) fechs = f.data;
+  if (e.data) cfg = e.data;
   render();
 }
-async function ciclo() {
-  if (!user || document.hidden) return;
-  if (conta?.robo_ligado && !ocupado) {
-    ocupado = true;
-    try { await sb.functions.invoke("robo", { body: { acao: "passo" } }); } catch (_) {}
-    ocupado = false;
-  }
-  await carregar();
+function assinar() {
+  canal = sb.channel("cliente-" + user.id)
+    .on("postgres_changes", { event: "*", schema: "public", table: "contas", filter: "user_id=eq." + user.id }, carregar)
+    .on("postgres_changes", { event: "*", schema: "public", table: "operacoes", filter: "user_id=eq." + user.id }, carregar)
+    .on("postgres_changes", { event: "*", schema: "public", table: "estrategia_config" }, carregar)
+    .subscribe();
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && user) ciclo(); });
 
 /* ---------- AÇÕES ---------- */
-async function alternarRobo() {
+$("bRobo").addEventListener("click", async () => {
   if (!conta) return;
   const ligar = !conta.robo_ligado;
-  all("roboBtn").forEach((b) => (b.disabled = true)); all("roboBig").forEach((b) => (b.disabled = true));
+  if (!ligar && ops.some((o) => o.status === "aberta")) {
+    if (!(await confirmar("Desligar o robô?", "A operação simulada em andamento será encerrada agora, no preço atual do mercado.", "Desligar"))) return;
+  }
+  $("bRobo").disabled = true;
   const { error } = await sb.rpc("ligar_robo", { p_ligar: ligar });
-  all("roboBtn").forEach((b) => (b.disabled = false)); all("roboBig").forEach((b) => (b.disabled = false));
-  if (error) { toast("Não foi possível " + (ligar ? "ligar" : "desligar") + " o robô."); return; }
-  conta.robo_ligado = ligar; if (ligar) ligadoEm = Date.now();
-  render(); toast(ligar ? "Robô ligado" : "Robô desligado. A operação aberta foi encerrada no preço atual.");
-  if (!ligar) await sb.functions.invoke("robo", { body: { acao: "passo" } }).catch(() => {});
-  ciclo();
-}
-
-let movTipo = "deposito";
-function abrirSheet(tipo) {
-  movTipo = tipo; $("shT").textContent = tipo === "deposito" ? "Depositar (fictício)" : "Sacar (fictício)";
-  $("shErr").textContent = ""; $("amt").value = "100";
-  $("sheet").classList.add("open"); $("sheet").setAttribute("aria-hidden", "false"); $("amt").focus();
-}
-function fecharSheet() { $("sheet").classList.remove("open"); $("sheet").setAttribute("aria-hidden", "true"); }
-$("shX").addEventListener("click", fecharSheet);
-$("sheet").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const v = Math.round(parseFloat($("amt").value) * 100) / 100;
-  if (!(v > 0)) { $("shErr").textContent = "Digite um valor maior que zero."; return; }
-  if (movTipo === "saque" && conta && v > +conta.saldo) { $("shErr").textContent = "Valor maior que o saldo disponível."; return; }
-  $("shOk").disabled = true;
-  const { error } = await sb.rpc("movimentar_demo", { p_tipo: movTipo, p_valor: v });
-  $("shOk").disabled = false;
-  if (error) { $("shErr").textContent = error.message; return; }
-  fecharSheet(); toast(movTipo === "deposito" ? "Depósito fictício registrado" : "Saque fictício registrado"); carregar();
+  if (error) { $("bRobo").disabled = false; toast(error.message); return; }
+  toast(ligar ? "Robô ligado" : "Robô desligado");
+  await sb.functions.invoke("robo", { body: { acao: "passo" } }).catch(() => {});
+  $("bRobo").disabled = false;
+  carregar();
 });
-
+$("bReiniciar").addEventListener("click", async () => {
+  if (!(await confirmar("Reiniciar a simulação?", "O saldo virtual volta para US$ 1.000 e o robô é desligado. O histórico de operações continua guardado.", "Reiniciar"))) return;
+  const { error } = await sb.rpc("reiniciar_simulacao");
+  toast(error ? error.message : "Simulação reiniciada"); carregar();
+});
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.k === "roboBtn" || b.dataset.k === "roboBig") alternarRobo();
-  if (b.dataset.mov) abrirSheet(b.dataset.mov);
-  if (b.dataset.v) {
-    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("cur", v.id === "v-" + b.dataset.v));
-    document.querySelectorAll(".nav button").forEach((n) => (n === b ? n.setAttribute("aria-current", "page") : n.removeAttribute("aria-current")));
-    window.scrollTo(0, 0);
-  }
+  const b = e.target.closest("button[data-v]"); if (!b) return;
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("cur", v.id === "v-" + b.dataset.v));
+  document.querySelectorAll(".nav button").forEach((n) => (n === b ? n.setAttribute("aria-current", "page") : n.removeAttribute("aria-current")));
+  window.scrollTo(0, 0);
 });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
 
-/* ---------- COTAÇÃO AO VIVO (Binance) ---------- */
-function conectarCotacao(par = "btcusdt") {
-  let ws;
-  try { ws = new WebSocket("wss://stream.binance.com:9443/ws/" + par + "@miniTicker"); } catch (_) { return pollCotacao(); }
-  ws.onmessage = (ev) => {
-    const d = JSON.parse(ev.data);
-    const c = +d.c, o = +d.o;
-    if (!(c > 0)) return;
-    precoAtual = c; mostrarCotacao(c, ((c - o) / o) * 100);
-  };
-  ws.onerror = () => { try { ws.close(); } catch (_) {} };
-  ws.onclose = () => setTimeout(() => (precoAtual ? conectarCotacao(par) : pollCotacao()), 4000);
-}
-async function pollCotacao() {
-  if (user) {
-    const { data } = await sb.functions.invoke("robo", { body: { acao: "mercado" } }).catch(() => ({}));
-    if (data?.preco) { precoAtual = data.preco; mostrarCotacao(data.preco, data.variacao24h); }
-  }
-  setTimeout(pollCotacao, 10000);
-}
-function mostrarCotacao(p, v) {
-  $("tPreco").textContent = "US$ " + preco(p);
-  $("tVar").textContent = (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
-  $("tVar").className = cls(v);
-  renderOperacaoAtual();
-}
+/* ---------- COTAÇÃO ---------- */
+cotacaoAoVivo((c, v) => {
+  precoAtual = c;
+  $("tPreco").textContent = "US$ " + preco(c);
+  $("tVar").textContent = (v >= 0 ? "+" : "") + v.toFixed(2) + "%"; $("tVar").className = cls(v);
+  renderOperacao();
+});
 
 /* ---------- TELA ---------- */
-function etapaAtual() {
-  if (!conta?.robo_ligado) return -1;
-  const aberta = ops.find((o) => o.status === "aberta");
-  if (aberta) return Date.now() - new Date(aberta.aberta_em) < 8000 ? 2 : 3;
-  const ult = ops.find((o) => o.status === "fechada");
-  if (ult && Date.now() - new Date(ult.fechada_em) < 10000) return 4;
-  if (Date.now() - ligadoEm < 4000) return 0;
-  return 1;
-}
-function hojeOps() {
-  const ini = new Date(); ini.setHours(0, 0, 0, 0);
-  return ops.filter((o) => o.status === "fechada" && new Date(o.fechada_em) >= ini);
-}
-function renderOperacaoAtual() {
+const TITULO = { desligado: "Robô desligado", buscando: "Buscando oportunidades", em_operacao: "Operação em andamento", pausado: "Robôs pausados" };
+const ladoTxt = (l) => (l === "compra" ? "Compra (aposta na alta)" : "Venda (aposta na queda)");
+
+function renderOperacao() {
   const a = ops.find((o) => o.status === "aberta");
   $("opAtual").hidden = !a;
   if (!a) return;
-  const ent = +a.preco_entrada, now = precoAtual || ent;
-  const noc = +a.valor * a.alavancagem;
-  const mov = (now / ent - 1) * (a.lado === "compra" ? 1 : -1);
-  const parc = Math.max(noc * mov - noc * 0.0008, -a.valor);
-  $("oNum").textContent = "#" + String(a.numero).padStart(3, "0") + " · " + usd(a.valor);
-  $("oLado").textContent = a.lado === "compra" ? "Compra (aposta na alta)" : "Venda (aposta na queda)";
+  const ent = +a.preco_entrada, agora = precoAtual || ent;
+  const saida = comSlippage(agora, a.lado, false);
+  const parc = resultadoOperacao({ lado: a.lado, entrada: ent, saida, nocional: +a.valor }).liquido;
+  $("oLado").textContent = ladoTxt(a.lado);
   $("oEnt").textContent = "US$ " + preco(ent);
-  $("oAgora").textContent = "US$ " + preco(now);
+  $("oAgora").textContent = "US$ " + preco(agora);
   $("oParc").textContent = sinal(Math.round(parc * 100) / 100); $("oParc").className = cls(parc);
-  $("oBar").style.width = Math.min(100, ((Date.now() - new Date(a.aberta_em)) / 60000) * 100) + "%";
+  $("oStop").textContent = a.stop ? "US$ " + preco(a.stop) : "—";
+  $("oAlvo").textContent = a.alvo ? "US$ " + preco(a.alvo) : "—";
+  // posição do preço entre a proteção (0%) e o alvo (100%)
+  if (a.stop && a.alvo) {
+    const pos = (agora - +a.stop) / (+a.alvo - +a.stop);
+    $("oMarca").style.left = Math.max(0, Math.min(100, pos * 100)) + "%";
+    const pEnt = (ent - +a.stop) / (+a.alvo - +a.stop) * 100;
+    document.querySelector(".fx-stop").style.width = pEnt + "%";
+  }
 }
+
+function linhaOp(o) {
+  const det = o.status === "aberta" ? "Em andamento · " + dataHora(o.aberta_em) : (o.motivo_saida || "Encerrada") + " · " + dataHora(o.fechada_em);
+  const val = o.status === "aberta" ? '<span class="mut">em andamento</span>' : '<span class="' + cls(o.resultado) + '">' + sinal(o.resultado) + "</span>";
+  return "<li><span>Operação #" + num(o.numero) + " · " + (o.lado === "compra" ? "Compra" : "Venda") + "<small>" + esc(det) + "</small></span>" + val + "</li>";
+}
+
 function render() {
   if (!conta) return;
-  setAll("saldo", usd(conta.saldo));
-  setAll("capital", usd(conta.capital));
-  const acum = Math.round((conta.saldo - conta.capital) * 100) / 100;
-  setAll("acum", sinal(acum), "mid " + cls(acum));
-  const h = hojeOps(), dia = Math.round(h.reduce((s, o) => s + +o.resultado, 0) * 100) / 100;
-  all("dia").forEach((e) => { e.textContent = sinal(dia); e.className = (e.tagName === "B" ? "" : "mid ") + cls(dia); });
-  setAll("diaN", String(h.length));
-  setAll("diaWL", h.filter((o) => +o.resultado > 0).length + " / " + h.filter((o) => +o.resultado <= 0).length);
-  setAll("diaTx", usd(h.reduce((s, o) => s + +(o.taxas || 0), 0)));
-
-  const on = conta.robo_ligado, et = etapaAtual();
-  all("robobox").forEach((e) => e.classList.toggle("on", on));
-  all("roboT").forEach((e) => (e.innerHTML = '<span class="dot"></span>' + (on ? "ROBÔ ATIVO" : "ROBÔ DESLIGADO")));
-  setAll("roboS", on ? ETAPAS[Math.max(et, 0)][0] : "Toque para ligar o robô", "lab");
-  setAll("roboBtn", on ? "Desligar" : "Ligar", on ? "bt" : "bt g");
-  setAll("roboBig", on ? "DESLIGAR ROBÔ" : "ATIVAR ROBÔ", on ? "bt r xl" : "bt g xl");
-  $("tl").innerHTML = ETAPAS.map((s, i) => '<li class="' + (on && (i < et || (et === 4 && i === 4)) ? "done" : on && i === et ? "now" : "") + '"><i></i><span><b>' + s[0] + "</b><small>" + s[1] + "</small></span></li>").join("");
+  const estado = cfg?.pausado ? "pausado" : conta.status || (conta.robo_ligado ? "buscando" : "desligado");
+  $("hero").dataset.estado = estado;
+  $("stTitulo").textContent = TITULO[estado] || TITULO.desligado;
+  $("stDetalhe").textContent = cfg?.pausado ? "A administração pausou os robôs" + (cfg.motivo_pausa ? ": " + cfg.motivo_pausa : "") + "." :
+    conta.robo_ligado ? (conta.status_detalhe || "Conectando ao mercado…") : "Toque em ligar para o robô começar a analisar o mercado.";
+  $("bRobo").textContent = conta.robo_ligado ? "DESLIGAR ROBÔ" : "LIGAR ROBÔ";
+  $("bRobo").className = "bt xl full " + (conta.robo_ligado ? "r" : "g");
+  $("bRobo").disabled = !!cfg?.pausado && !conta.robo_ligado;
 
   const fechadas = ops.filter((o) => o.status === "fechada");
-  all("ultimas").forEach((u) => (u.innerHTML = fechadas.length ? fechadas.slice(0, 5).map((o) =>
-    "<li><span>Operação #" + String(o.numero).padStart(3, "0") + "<small>" + (o.lado === "compra" ? "Compra" : "Venda") + " · " + hora(o.fechada_em) + "</small></span><span class=\"" + cls(o.resultado) + "\">" + sinal(o.resultado) + "</span></li>").join("")
-    : '<li class="empty">Ligue o robô para começar</li>'));
+  const ini = inicioHojeBR(), hoje = fechadas.filter((o) => new Date(o.fechada_em) >= ini);
+  const dia = hoje.reduce((s, o) => s + +o.resultado, 0), acum = +conta.saldo - +conta.capital;
+  $("sSaldo").textContent = usd(conta.saldo);
+  $("sDia").textContent = sinal(dia); $("sDia").className = "mid " + cls(dia);
+  $("sAcum").textContent = sinal(acum); $("sAcum").className = "mid " + cls(acum);
 
-  const ext = [
-    ...fechadas.map((o) => ({ t: o.fechada_em, a: "Operação #" + String(o.numero).padStart(3, "0"), b: (o.lado === "compra" ? "Compra" : "Venda") + " BTC · taxa " + usd(o.taxas || 0), v: +o.resultado, s: true })),
-    ...movs.map((m) => ({ t: m.criado_em, a: { inicial: "Saldo inicial (demo)", deposito: "Depósito (fictício)", saque: "Saque (fictício)" }[m.tipo], b: "", v: +m.valor, s: false })),
-  ].sort((x, y) => new Date(y.t) - new Date(x.t)).slice(0, 60);
-  all("extrato").forEach((u) => (u.innerHTML = ext.length ? ext.map((e) =>
-    "<li><span>" + esc(e.a) + "<small>" + dataHora(e.t) + (e.b ? " · " + esc(e.b) : "") + "</small></span><span class=\"" + cls(e.v) + "\">" + (e.s ? sinal(e.v) : usd(e.v)) + "</span></li>").join("")
-    : '<li class="empty">Sem movimentações</li>'));
+  $("lUltimas").innerHTML = ops.length ? ops.slice(0, 4).map(linhaOp).join("") : '<li class="empty">Nenhuma operação ainda. Ligue o robô para começar.</li>';
+  $("lHist").innerHTML = ops.length ? ops.map(linhaOp).join("") : '<li class="empty">Nenhuma operação ainda.</li>';
+
+  $("hN").textContent = hoje.length;
+  $("hWL").textContent = hoje.filter((o) => +o.resultado > 0).length + " / " + hoje.filter((o) => +o.resultado <= 0).length;
+  $("hTx").textContent = usd(hoje.reduce((s, o) => s + +(o.taxas || 0), 0));
+  $("hRes").textContent = sinal(dia); $("hRes").className = cls(dia);
+  $("lFech").innerHTML = fechs.length ? fechs.map((f) =>
+    "<li><span>" + new Date(f.dia + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) +
+    "<small>" + f.operacoes + " operações · " + f.positivas + " positivas · " + f.negativas + " negativas · saldo " + usd(f.saldo_final) + "</small></span>" +
+    '<span class="' + cls(f.resultado) + '">' + sinal(f.resultado) + "</span></li>").join("") : '<li class="empty">O primeiro fechamento aparece depois da meia-noite.</li>';
 
   $("pNome").textContent = conta.nome || "Cliente";
-  $("pPar").textContent = conta.par.replace("USDT", "/USDT");
-  renderOperacaoAtual();
-}
-setInterval(() => { if (user && conta) { renderOperacaoAtual(); if (conta.robo_ligado) render(); } }, 1000);
-
-conectarCotacao();
+  if (cfg) {
+    $("pEst").textContent = (ESTRATEGIAS[cfg.estrategia]?.nome || cfg.estrategia) + " · " + (cfg.intervalo === "1h" ? "velas de 1 hora" : "velas de 15 min");
+    $("pRisco").textContent = "até " + pct(cfg.risco) + " do saldo";
+  }
+  renderOperacao();
 }
