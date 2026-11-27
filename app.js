@@ -23,7 +23,7 @@ const ETAPAS = [
   ["Operação finalizada", "Resultado efetivo registrado no extrato."],
 ];
 
-let user = null, conta = null, ops = [], movs = [], precoAtual = null, ligadoEm = 0, ocupado = false, loop = null;
+let iniciado = false, user = null, conta = null, ops = [], movs = [], precoAtual = null, ligadoEm = 0, ocupado = false, loop = null;
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
 
@@ -63,7 +63,8 @@ $("bSair").addEventListener("click", () => sb.auth.signOut());
 
 sb.auth.onAuthStateChange((_ev, session) => {
   const novo = session?.user ?? null;
-  if (novo?.id === user?.id) return;
+  if (iniciado && novo?.id === user?.id) return;
+  iniciado = true;
   user = novo;
   $("login").hidden = !!user; $("app").hidden = !user;
   clearInterval(loop);
