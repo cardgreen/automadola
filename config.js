@@ -2,15 +2,17 @@
 export const SUPABASE_URL = "https://lewrwgwcvmpbbuakjyto.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_qpTGUKW087qTwrQftXpFVg_cSVgmDBM";
 export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+import { idioma, LOCALE } from "./i18n.js";
+const loc = () => LOCALE[idioma()] || "pt-BR";
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-export const usd = (v) => (v < 0 ? "− " : "") + "US$ " + Math.abs(+v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const usd = (v) => (v < 0 ? "− " : "") + "US$ " + Math.abs(+v || 0).toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const sinal = (v) => (v > 0 ? "+ " : "") + usd(v);
 export const cls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
-export const preco = (v) => (+v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const pct = (v, d = 1) => ((+v || 0) * 100).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
-export const dataHora = (t) => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+export const preco = (v) => (+v).toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const pct = (v, d = 1) => ((+v || 0) * 100).toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
+export const dataHora = (t) => new Date(t).toLocaleString(loc(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 export const inicioHojeBR = () => {
   const d = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   return new Date(d + "T00:00:00-03:00");

@@ -2,7 +2,7 @@
 // Preços reais da Binance, capital virtual. A decisão usa o mesmo núcleo (motor.js) dos backtests.
 // Nenhum resultado é escolhido: cada operação fecha só por stop, alvo, tempo ou desligamento, no preço real do momento.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { ESTRATEGIAS, atr, planejarEntrada, resultadoOperacao, comSlippage, CUSTOS_PADRAO } from "./motor.js";
+import { ESTRATEGIAS, atr, ema, rsi, planejarEntrada, resultadoOperacao, comSlippage, CUSTOS_PADRAO } from "./motor.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -127,10 +127,36 @@ async function ciclo(soUser?: string) {
   return n;
 }
 
+// Análise pública do momento: o mesmo cálculo que o robô faz, sem dados de nenhum usuário.
+let cacheAnalise: { t: number; d: unknown } | null = null;
+async function analise() {
+  if (cacheAnalise && Date.now() - cacheAnalise.t < 10_000) return cacheAnalise.d;
+  const cfg = await config();
+  const est = ESTRATEGIAS[cfg.estrategia];
+  const p = { ...est.padrao, ...cfg.params };
+  const m = await mercado("BTCUSDT", cfg.intervalo);
+  const i = m.fechadas.length - 1, c = m.fechadas.map((v) => v.c);
+  const sinal = est.preparar(m.fechadas, p)(i);
+  const ind: Record<string, number | null> = {};
+  if (cfg.estrategia === "cruzamento_medias" || cfg.estrategia === "rsi_reversao") {
+    if (p.rapida) { ind.rapida = ema(c, p.rapida)[i]; ind.lenta = ema(c, p.lenta)[i]; }
+    if (p.tendencia) ind.tendencia = ema(c, p.tendencia)[i];
+    if (cfg.estrategia === "rsi_reversao") ind.rsi = rsi(c, p.periodo)[i];
+  }
+  const d = {
+    par: "BTC/USDT", preco: m.preco, intervalo: cfg.intervalo, estrategia: cfg.estrategia, nome: est.nome, pausado: cfg.pausado,
+    vela: new Date(m.fechadas[i].t).toISOString(), proxima: new Date(m.fechadas[i].t + 2 * MS[cfg.intervalo]).toISOString(),
+    fechamento: c[i], atr: atr(m.fechadas, 14)[i], indicadores: ind, sinal,
+  };
+  cacheAnalise = { t: Date.now(), d };
+  return d;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const body = await req.json().catch(() => ({}));
+    if (body.acao === "analise") return json(await analise());
     if (body.acao === "ciclo") {
       const { data: s } = await admin.from("config_interna").select("valor").eq("chave", "cron_secret").single();
       if (!s?.valor || req.headers.get("x-cron-secret") !== s.valor) return json({ erro: "não autorizado" }, 401);

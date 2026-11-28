@@ -29,9 +29,10 @@ async function carregar(silencioso) {
   const { data: adm } = await sb.rpc("is_admin");
   $("negado").hidden = !!adm; $("conteudo").hidden = !adm;
   if (!adm) return;
-  const [r, c] = await Promise.all([sb.rpc("admin_resumo"), sb.rpc("admin_clientes")]);
+  const [r, c, tk] = await Promise.all([sb.rpc("admin_resumo"), sb.rpc("admin_clientes"), sb.rpc("admin_tickets")]);
   if (r.error) { if (!silencioso) toast(r.error.message); return; }
   dados = r.data; render(dados, c.data || []);
+  if (!document.activeElement?.closest?.(".tk")) renderTickets(tk.data || []);
 }
 
 function preencherForm(cfg) {
@@ -113,3 +114,23 @@ function render(d, clientes) {
   const ACAO = { estrategia: "Estratégia alterada", parada_emergencial: "Parada emergencial", retomada: "Robôs retomados", desligar_robo: "Robô de cliente desligado" };
   $("lLog").innerHTML = (d.log || []).map((l) => `<li><span>${esc(ACAO[l.acao] || l.acao)}<small>${dataHora(l.criado_em)}</small></span><span class="mut">${esc(l.detalhes?.estrategia ? nomeE(l.detalhes.estrategia) + " · " + l.detalhes.intervalo : "")}</span></li>`).join("") || '<li class="empty">Nenhuma ação registrada.</li>';
 }
+
+/* ---------- chamados de suporte ---------- */
+function renderTickets(lista) {
+  const abertos = lista.filter((t) => t.status === "aberto").length;
+  $("nAbertos").hidden = !abertos; $("nAbertos").textContent = abertos + " aguardando";
+  $("lTk").innerHTML = lista.length ? lista.map((t) => `<details class="tk" ${t.status === "aberto" ? "open" : ""}>
+    <summary><span><b>#${t.id} · ${esc(t.assunto)}</b><br><small class="mut">${esc(t.email)} · ${dataHora(t.atualizado_em)}</small></span><span class="chip ${t.status === "aberto" ? "pa" : t.status === "respondido" ? "on" : ""}">${t.status}</span></summary>
+    ${(t.mensagens || []).map((m) => `<div class="m ${m.autor}"><small class="mut">${m.autor === "cliente" ? "Cliente" : "Equipe"} · ${dataHora(m.criado_em)}</small><br>${esc(m.texto)}</div>`).join("")}
+    ${t.status !== "fechado" ? `<form data-tk="${t.id}"><textarea rows="2" maxlength="2000" placeholder="Resposta para o cliente"></textarea><button class="bt g" data-acao="responder">Responder</button><button class="bt" data-acao="fechar">Responder e fechar</button></form>` : ""}
+  </details>`).join("") : '<p class="mut">Nenhum chamado ainda.</p>';
+}
+$("lTk").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-acao]"); if (!b) return;
+  e.preventDefault();
+  const f = b.closest("form"), txt = f.querySelector("textarea").value.trim(), fechar = b.dataset.acao === "fechar";
+  if (!txt && !fechar) { toast("Escreva a resposta"); return; }
+  const { error } = await sb.rpc("admin_responder_ticket", { p_ticket: +f.dataset.tk, p_texto: txt, p_fechar: fechar });
+  toast(error ? error.message : fechar ? "Chamado respondido e fechado" : "Resposta enviada");
+  b.blur(); carregar();
+});
