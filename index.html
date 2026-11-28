@@ -25,6 +25,14 @@
       <button class="bt g full" id="bEntrar">Entrar</button>
     </form>
     <button class="link" id="bTroca">Ainda não tem conta? Criar conta</button>
+    <button class="link" id="bEsqueci">Esqueci minha senha</button>
+    <form id="fNova" hidden novalidate>
+      <p class="tag" style="margin:0">Crie uma nova senha para entrar.</p>
+      <label>Nova senha<input id="iNova" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Repita a nova senha<input id="iNova2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <div class="err" id="nErr" role="alert"></div>
+      <button class="bt g full" id="bNova">Salvar nova senha</button>
+    </form>
     <p class="mini">Ambiente 100% simulado: saldo virtual de US$ 1.000, sem dinheiro real, sem depósitos e sem saques.</p>
   </div>
 </main>
@@ -134,6 +142,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

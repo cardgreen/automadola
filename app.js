@@ -35,7 +35,45 @@ $("fLogin").addEventListener("submit", async (e) => {
 });
 $("bSair").addEventListener("click", () => sb.auth.signOut());
 
-sb.auth.onAuthStateChange((_ev, session) => {
+/* ---------- ESQUECI A SENHA ---------- */
+let recuperando = false;
+$("bEsqueci").addEventListener("click", async () => {
+  const email = $("iEmail").value.trim();
+  if (!email) { $("lErr").textContent = "Digite seu e-mail no campo acima e toque em \"Esqueci minha senha\" de novo."; $("iEmail").focus(); return; }
+  $("bEsqueci").disabled = true;
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $("bEsqueci").disabled = false;
+  $("lErr").textContent = error ? (/rate limit/i.test(error.message) ? "Muitos pedidos seguidos. Aguarde alguns minutos e tente de novo." : error.message)
+    : "Se este e-mail tiver conta, enviamos um link para criar uma nova senha. Confira também a caixa de spam.";
+});
+function mostrarNovaSenha() {
+  recuperando = true;
+  $("login").hidden = false; $("app").hidden = true;
+  $("fLogin").hidden = true; $("bTroca").hidden = true; $("bEsqueci").hidden = true; $("fNova").hidden = false;
+  $("iNova").focus();
+}
+$("fNova").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const a = $("iNova").value, b = $("iNova2").value;
+  if (a.length < 8) { $("nErr").textContent = "A senha precisa ter pelo menos 8 caracteres."; return; }
+  if (a !== b) { $("nErr").textContent = "As duas senhas não são iguais."; return; }
+  $("bNova").disabled = true;
+  const { error } = await sb.auth.updateUser({ password: a });
+  $("bNova").disabled = false;
+  if (error) { $("nErr").textContent = error.message; return; }
+  recuperando = false;
+  $("fNova").hidden = true; $("fLogin").hidden = false; $("bTroca").hidden = false; $("bEsqueci").hidden = false;
+  history.replaceState(null, "", location.pathname);
+  iniciado = false; const { data } = await sb.auth.getSession(); entrar(data.session);
+  toast("Senha alterada");
+});
+
+sb.auth.onAuthStateChange((ev, session) => {
+  if (ev === "PASSWORD_RECOVERY" || /type=recovery/.test(location.hash)) { user = session?.user ?? null; iniciado = true; mostrarNovaSenha(); return; }
+  if (recuperando) return;
+  entrar(session);
+});
+function entrar(session) {
   const novo = session?.user ?? null;
   if (iniciado && novo?.id === user?.id) return;
   iniciado = true; user = novo;
@@ -46,7 +84,7 @@ sb.auth.onAuthStateChange((_ev, session) => {
     setTimeout(() => { carregar(); assinar(); }, 0);
     loop = setInterval(carregar, 15000);
   }
-});
+}
 
 /* ---------- DADOS ---------- */
 async function carregar() {
