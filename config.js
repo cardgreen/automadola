@@ -33,11 +33,12 @@ export function confirmar(titulo, texto, rotulo = "Confirmar") {
 }
 
 // Cotação ao vivo do BTC direto da Binance
+export const binance = { ultima: 0 };
 export function cotacaoAoVivo(cb) {
   let ws;
   const abrir = () => {
     try { ws = new WebSocket("wss://stream.binance.com:9443/ws/btcusdt@miniTicker"); } catch (_) { return setTimeout(abrir, 5000); }
-    ws.onmessage = (ev) => { const d = JSON.parse(ev.data), c = +d.c, o = +d.o; if (c > 0) cb(c, ((c - o) / o) * 100); };
+    ws.onmessage = (ev) => { const d = JSON.parse(ev.data), c = +d.c, o = +d.o; if (c > 0) { binance.ultima = Date.now(); cb(c, ((c - o) / o) * 100); } };
     ws.onclose = () => setTimeout(abrir, 4000);
     ws.onerror = () => { try { ws.close(); } catch (_) {} };
   };

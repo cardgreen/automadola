@@ -3,20 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0d0b">
-<title>AutomaDólar · Simulador</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='8' fill='%230a0d0b'/%3E%3Crect x='6' y='19' width='5' height='9' rx='1' fill='%2322c55e'/%3E%3Crect x='14' y='14' width='5' height='14' rx='1' fill='%2322c55e'/%3E%3Crect x='22' y='9' width='5' height='19' rx='1' fill='%2322c55e'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#050706">
+<title>AutomaDólar · Demonstração</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='8' fill='%23050706'/%3E%3Crect x='6' y='19' width='5' height='9' rx='1' fill='%2322c55e'/%3E%3Crect x='14' y='14' width='5' height='14' rx='1' fill='%2322c55e'/%3E%3Crect x='22' y='9' width='5' height='19' rx='1' fill='%2322c55e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 40 34"><rect x="2" y="20" width="7" height="12" rx="1.5" fill="#22c55e"/><rect x="12" y="15" width="7" height="17" rx="1.5" fill="#22c55e"/><rect x="22" y="10" width="7" height="22" rx="1.5" fill="#22c55e"/><path d="M3 15 L14 7 L21 11 L35 2" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M29 1.5 L36 1.5 L35.5 8.5" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="robo" viewBox="0 0 54 54"><line x1="27" y1="10" x2="27" y2="4" stroke="#3a4a40" stroke-width="2.5" stroke-linecap="round"/><circle class="luz" cx="27" cy="4" r="3"/><rect x="6" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="43" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="10" y="10" width="34" height="34" rx="11" fill="#0d1510" stroke="#22c55e" stroke-width="2.2"/><g class="olhos"><circle class="olho" cx="21" cy="25" r="3.6"/><circle class="olho" cx="33" cy="25" r="3.6"/></g><path d="M21 34 Q27 38 33 34" stroke="#22c55e" stroke-width="2.2" fill="none" stroke-linecap="round"/></symbol>
+</svg>
 
 <!-- LOGIN -->
 <main id="login" class="login" hidden>
   <div class="login-card">
-    <div class="brand big"><span class="logo-mark"></span>AUTOMA <b>DÓLAR</b></div>
-    <p class="tag">Simulador de operações automatizadas com o mercado real da Binance.</p>
+    <div class="logo"><svg><use href="#logo"/></svg><span>AUTOMA<b>DÓLAR</b></span></div>
+    <p class="tag">Ambiente demonstrativo: robô simulado com o mercado real da Binance.</p>
     <form id="fLogin" novalidate>
       <label id="lNome" hidden>Nome<input id="iNome" autocomplete="name"></label>
       <label>E-mail<input id="iEmail" type="email" autocomplete="email" required></label>
@@ -33,105 +37,121 @@
       <div class="err" id="nErr" role="alert"></div>
       <button class="bt g full" id="bNova">Salvar nova senha</button>
     </form>
-    <p class="mini">Ambiente 100% simulado: saldo virtual de US$ 1.000, sem dinheiro real, sem depósitos e sem saques.</p>
+    <p class="mini">SIMULADOR: saldo virtual de US$ 1.000, sem dinheiro real, sem depósitos e sem saques.</p>
   </div>
 </main>
 
 <!-- APP -->
 <div id="app" class="app" hidden>
   <header class="top">
-    <div class="brand"><span class="logo-mark"></span>AUTOMA <b>DÓLAR</b></div>
-    <div class="tick"><span>BTC</span> <b id="tPreco">—</b> <span id="tVar"></span></div>
+    <span class="badge-demo">DEMO</span>
+    <div class="logo"><svg><use href="#logo"/></svg><span>AUTOMA<b>DÓLAR</b></span></div>
+    <div class="tick">BTC/USDT<b id="tPreco">—</b><span id="tVar"></span></div>
   </header>
-  <div class="demo">SIMULADOR · saldo virtual · preços reais da Binance</div>
+  <div class="demo">AMBIENTE DEMONSTRATIVO · SIMULADOR · saldo virtual</div>
 
   <main class="body">
     <!-- INÍCIO -->
     <section class="view cur" id="v-inicio">
-      <div class="hero" id="hero" data-estado="desligado">
-        <svg class="robo" viewBox="0 0 200 200" aria-hidden="true">
-          <defs>
-            <radialGradient id="gCab" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#2a3530"/><stop offset="1" stop-color="#0f1512"/></radialGradient>
-            <linearGradient id="gVisor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#031a0c"/><stop offset="1" stop-color="#062b15"/></linearGradient>
-          </defs>
-          <circle class="radar r1" cx="100" cy="104" r="60"/>
-          <circle class="radar r2" cx="100" cy="104" r="60"/>
-          <line class="antena" x1="100" y1="44" x2="100" y2="26"/>
-          <circle class="luz" cx="100" cy="22" r="6"/>
-          <rect class="orelha" x="34" y="84" width="12" height="34" rx="5"/>
-          <rect class="orelha" x="154" y="84" width="12" height="34" rx="5"/>
-          <rect class="cabeca" x="44" y="44" width="112" height="104" rx="34" fill="url(#gCab)"/>
-          <rect class="visor" x="58" y="72" width="84" height="44" rx="20" fill="url(#gVisor)"/>
-          <g class="olhos"><rect class="olho" x="74" y="86" width="14" height="16" rx="7"/><rect class="olho" x="112" y="86" width="14" height="16" rx="7"/></g>
-          <path class="boca" d="M86 132 Q100 140 114 132"/>
-          <rect class="scan" x="58" y="72" width="10" height="44" rx="5"/>
-        </svg>
-        <div class="hero-txt">
-          <b id="stTitulo">Robô desligado</b>
-          <span id="stDetalhe">Toque em ligar para o robô começar a analisar o mercado.</span>
+      <div class="card conn" id="conn" data-c="off">
+        <span class="dot" aria-hidden="true"></span>
+        <div class="conn-txt"><b id="cTit">Desconectado</b><span id="cSub">Robô desligado</span></div>
+        <button class="switch" id="sw" role="switch" aria-checked="false" aria-label="Ligar ou desligar o robô"></button>
+      </div>
+
+      <div class="pair">
+        <div class="card stat">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 6a3 3 0 0 1 3-3h10a2 2 0 0 1 2 2v1h-12a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zm13 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>
+          <span class="lab">Saldo virtual</span><div class="v" id="sSaldo">—</div>
         </div>
-        <button class="bt g xl full" id="bRobo">LIGAR ROBÔ</button>
-      </div>
-
-      <div class="box" id="opAtual" hidden>
-        <span class="lab">OPERAÇÃO EM ANDAMENTO (SIMULADA)</span>
-        <div class="kv"><span>Direção</span><span id="oLado"></span></div>
-        <div class="kv"><span>Preço de entrada</span><span id="oEnt"></span></div>
-        <div class="kv"><span>Preço agora</span><span id="oAgora"></span></div>
-        <div class="kv"><span>Resultado parcial</span><b id="oParc"></b></div>
-        <div class="faixa" aria-hidden="true"><i class="fx-stop"></i><i class="fx-alvo"></i><b id="oMarca"></b></div>
-        <div class="faixa-leg"><span>Proteção <span id="oStop"></span></span><span>Alvo <span id="oAlvo"></span></span></div>
-      </div>
-
-      <div class="box">
-        <span class="lab">SALDO VIRTUAL</span><div class="huge" id="sSaldo">—</div>
-        <div class="row">
-          <div><span class="lab">RESULTADO DO DIA</span><div class="mid" id="sDia">—</div></div>
-          <div><span class="lab">RESULTADO ACUMULADO</span><div class="mid" id="sAcum">—</div></div>
+        <div class="card stat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>
+          <span class="lab">Resultado acumulado</span><div class="v" id="sAcum">—</div>
+          <span class="chipv" id="sPct">0,0%</span>
         </div>
       </div>
 
-      <div class="box"><span class="lab">ÚLTIMAS OPERAÇÕES</span><ul class="list" id="lUltimas"></ul></div>
+      <div class="card">
+        <div class="h"><b><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>Evolução do resultado</b>
+          <div class="seg" role="group" aria-label="Período"><button data-per="7" aria-pressed="true">7 dias</button><button data-per="30" aria-pressed="false">30 dias</button><button data-per="0" aria-pressed="false">Tudo</button></div>
+        </div>
+        <div class="fig"><svg id="graf" aria-label="Evolução do resultado simulado"></svg><div class="vazio" id="grafVazio" hidden>O gráfico aparece depois das primeiras operações fechadas.</div></div>
+      </div>
+
+      <div class="card robo-card" id="robo" data-e="desligado">
+        <div class="robo-top">
+          <svg class="robo-ico" aria-hidden="true"><use href="#robo"/></svg>
+          <div class="robo-txt"><b id="rTit">Robô desligado</b><span id="rSub">Ligue a chave acima para começar.</span></div>
+          <svg class="pulse-ico" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12h7l3-8 5 16 3-8h10"/></svg>
+        </div>
+        <div class="prog" aria-label="Etapa atual do robô">
+          <span class="barra" id="pBarra"></span>
+          <div class="passo" id="p0"><i></i>ANALISANDO</div>
+          <div class="passo" id="p1"><i></i>OPERAÇÃO ABERTA</div>
+          <div class="passo" id="p2"><i></i>OPERAÇÃO FINALIZADA</div>
+        </div>
+        <div class="opline" id="opLine" hidden><span id="oTxt"></span><b id="oParc"></b></div>
+      </div>
+
+      <div class="card">
+        <div class="h"><b>Últimas operações</b><span class="cnt" id="cnt0">0/0</span></div>
+        <table class="tab"><thead><tr><th>Hora</th><th>Direção</th><th class="n">Resultado</th></tr></thead><tbody id="tUlt"></tbody></table>
+      </div>
     </section>
 
     <!-- OPERAÇÕES -->
     <section class="view" id="v-operacoes">
-      <div class="box"><span class="lab">HISTÓRICO DE OPERAÇÕES SIMULADAS</span><ul class="list" id="lHist"></ul></div>
-    </section>
-
-    <!-- FECHAMENTOS -->
-    <section class="view" id="v-fechamentos">
-      <div class="box">
-        <span class="lab">HOJE (ATÉ AGORA)</span>
-        <div class="kv"><span>Operações</span><span id="hN">—</span></div>
-        <div class="kv"><span>Positivas / negativas</span><span id="hWL">—</span></div>
-        <div class="kv"><span>Taxas simuladas</span><span id="hTx">—</span></div>
-        <div class="kv"><span>Resultado</span><b id="hRes">—</b></div>
-        <p class="p mut">O fechamento do dia é gerado automaticamente à meia-noite (horário de Brasília).</p>
+      <div class="card">
+        <div class="h"><b>Histórico de operações</b><span class="cnt" id="cnt1">0/0</span></div>
+        <p class="p mut" style="margin:0 0 6px;font-size:12.5px">Atualiza sozinho. Contador: positivas/negativas. Todas simuladas.</p>
+        <table class="tab"><thead><tr><th>Data/hora</th><th>Operação</th><th class="n">Entrada</th><th class="n">Resultado</th></tr></thead><tbody id="tHist"></tbody></table>
       </div>
-      <div class="box"><span class="lab">FECHAMENTOS DIÁRIOS</span><ul class="list" id="lFech"></ul></div>
     </section>
 
-    <!-- PERFIL -->
-    <section class="view" id="v-perfil">
-      <div class="box"><span class="lab">CONTA</span><div class="mid" id="pNome">—</div><span class="lab" id="pEmail"></span></div>
-      <div class="box">
-        <div class="kv"><span>Tipo de conta</span><span>Simulador</span></div>
-        <div class="kv"><span>Ativo analisado</span><span>BTC/USDT (Binance)</span></div>
+    <!-- RESULTADOS -->
+    <section class="view" id="v-resultados">
+      <div class="card">
+        <div class="h"><b>Hoje</b><span class="lab" id="hData"></span></div>
+        <div class="grid3">
+          <div><span class="lab">Resultado</span><div class="v" id="hRes">—</div></div>
+          <div><span class="lab">Operações</span><div class="v" id="hN">—</div></div>
+          <div><span class="lab">Acerto</span><div class="v" id="hAc">—</div></div>
+        </div>
+        <p class="p mut" style="font-size:12.5px">O fechamento do dia é gerado automaticamente à meia-noite (horário de Brasília).</p>
+      </div>
+      <div class="card">
+        <div class="h"><b>Desde o início</b></div>
+        <div class="kv"><span>Operações fechadas</span><span id="tN">—</span></div>
+        <div class="kv"><span>Positivas / negativas</span><span id="tWL">—</span></div>
+        <div class="kv"><span>Taxa de acerto</span><span id="tAc">—</span></div>
+        <div class="kv"><span>Taxas simuladas</span><span id="tTx">—</span></div>
+        <div class="kv"><span>Resultado líquido</span><b id="tRes">—</b></div>
+      </div>
+      <div class="card"><div class="h"><b>Fechamentos diários</b></div><ul class="list" id="lFech"></ul></div>
+    </section>
+
+    <!-- CONFIGURAÇÕES -->
+    <section class="view" id="v-config">
+      <div class="card"><span class="lab">Conta</span><div style="font:700 17px Sora,sans-serif" id="pNome">—</div><span class="lab" id="pEmail"></span></div>
+      <div class="card">
+        <div class="kv"><span>Ambiente</span><span>Demonstrativo (simulado)</span></div>
+        <div class="kv"><span>Ativo analisado</span><span>BTC/USDT · Binance</span></div>
         <div class="kv"><span>Estratégia</span><span id="pEst">—</span></div>
         <div class="kv"><span>Risco por operação</span><span id="pRisco">—</span></div>
+        <div class="kv"><span>Cotação da Binance</span><span id="pBin">—</span></div>
       </div>
-      <div class="box warn"><span class="lab">IMPORTANTE</span><p class="p">O AutomaDólar é um simulador. Todos os saldos e resultados são virtuais e vêm do movimento real do preço, com taxas. Não há dinheiro real, depósitos, saques nem promessa de rentabilidade.</p></div>
+      <div class="card warn"><span class="lab">IMPORTANTE</span><p class="p">Este é um ambiente demonstrativo. Saldos e resultados são virtuais e vêm do movimento real do preço, com taxas, incluindo perdas. Não há dinheiro real, depósitos, saques, captação ou promessa de rentabilidade.</p></div>
+      <a class="bt full" id="lAdmin" href="admin.html" hidden style="display:grid;place-items:center;text-decoration:none">Painel administrativo</a>
       <button class="bt full" id="bReiniciar">Reiniciar simulação (US$ 1.000 virtuais)</button>
       <button class="bt r full" id="bSair">Sair da conta</button>
     </section>
   </main>
 
   <nav class="nav" aria-label="Menu">
-    <button data-v="inicio" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
-    <button data-v="operacoes"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Operações</button>
-    <button data-v="fechamentos"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>Fechamentos</button>
-    <button data-v="perfil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>Perfil</button>
+    <button data-v="inicio" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>INÍCIO</button>
+    <button data-v="operacoes"><svg viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20v-7"/></svg>OPERAÇÕES</button>
+    <button data-v="resultados"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>RESULTADOS</button>
+    <button data-v="config"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>CONFIGURAÇÕES</button>
   </nav>
 
   <div class="dialog" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
@@ -142,6 +162,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>
