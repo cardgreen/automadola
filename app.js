@@ -163,7 +163,7 @@ setInterval(() => { if (user) { renderConexao(); renderRobo(); } }, 2000);
 
 /* ================= TELA ================= */
 const contador = (lista) => {
-  const f = lista.filter((o) => o.status !== "aberta" && o.resultado != null);
+  const f = lista.filter((o) => o.resultado != null);
   return '<span class="pos">' + f.filter((o) => +o.resultado > 0).length + '</span>/<span class="neg">' + f.filter((o) => +o.resultado <= 0).length + "</span>";
 };
 const hora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -274,7 +274,7 @@ function render() {
   $("sPct").textContent = (p > 0 ? "+" : "") + pct(p) + (p >= 0 ? " ↗" : " ↘"); $("sPct").className = "chipv" + (p < 0 ? " neg" : "");
   desenharGrafico();
 
-  $("cnt0").innerHTML = contador(ops); $("cnt1").innerHTML = contador(ops);
+  $("cnt0").innerHTML = contador(fechadas); $("cnt1").innerHTML = contador(fechadas);
   $("tUlt").innerHTML = ops.length ? ops.slice(0, 4).map((o) => linhaHist(o, true)).join("") : '<tr><td colspan="3" class="vazio-l">Nenhuma operação ainda. Ligue o robô.</td></tr>';
   $("tHist").innerHTML = ops.length ? ops.map((o) => linhaHist(o, false)).join("") : '<tr><td colspan="4" class="vazio-l">Nenhuma operação ainda.</td></tr>';
   vistos = new Set(ops.map((o) => o.id));
