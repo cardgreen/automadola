@@ -174,7 +174,7 @@ function renderConexao() {
   const pausa = cfg?.pausado, on = conta.robo_ligado;
   let c = "off", t = "Robô desligado", s = binOk ? "Cotação da Binance ao vivo" : "Conectando à Binance…";
   if (pausa) { c = "parcial"; t = "Robôs pausados"; s = "Pausa feita pela administração"; }
-  else if (on && binOk && rtOk) { c = "ok"; t = "Conectado"; s = "Operando automaticamente · simulação"; }
+  else if (on && binOk && rtOk) { c = "ok"; t = "Conectado"; s = "Operando automaticamente"; }
   else if (on) { c = "parcial"; t = "Reconectando…"; s = "O robô segue operando no servidor"; }
   $("conn").dataset.c = c; $("cTit").textContent = t; $("cSub").textContent = s;
   $("sw").setAttribute("aria-checked", on ? "true" : "false");

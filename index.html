@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='8' fill='%23050706'/%3E%3Crect x='6' y='19' width='5' height='9' rx='1' fill='%2322c55e'/%3E%3Crect x='14' y='14' width='5' height='14' rx='1' fill='%2322c55e'/%3E%3Crect x='22' y='9' width='5' height='19' rx='1' fill='%2322c55e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -86,9 +86,9 @@
         </div>
         <div class="prog" aria-label="Etapa atual do robô">
           <span class="barra" id="pBarra"></span>
-          <div class="passo" id="p0"><i></i>ANALISANDO</div>
-          <div class="passo" id="p1"><i></i>OPERAÇÃO ABERTA</div>
-          <div class="passo" id="p2"><i></i>OPERAÇÃO FINALIZADA</div>
+          <div class="passo" id="p0"><span>ANALISANDO</span><i></i></div>
+          <div class="passo" id="p1"><span>OPERAÇÃO ABERTA</span><i></i></div>
+          <div class="passo" id="p2"><span>OPERAÇÃO FINALIZADA</span><i></i></div>
         </div>
         <div class="opline" id="opLine" hidden><span id="oTxt"></span><b id="oParc"></b></div>
       </div>
@@ -162,6 +162,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
