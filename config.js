@@ -2,7 +2,7 @@
 export const SUPABASE_URL = "https://lewrwgwcvmpbbuakjyto.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_qpTGUKW087qTwrQftXpFVg_cSVgmDBM";
 export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-import { idioma, LOCALE } from "./i18n.js?v=10";
+import { idioma, LOCALE } from "./i18n.js?v=12";
 const loc = () => LOCALE[idioma()] || "pt-BR";
 
 export const $ = (id) => document.getElementById(id);

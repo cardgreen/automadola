@@ -171,11 +171,17 @@ async function varredura() {
       const sinal = est.preparar(m.fechadas, p)(i);
       const vela = new Date(m.fechadas[i].t).toISOString();
       let status = sinal ? "sinal" : "sem_sinal";
+      let leitura = null;
+      if (p.rapida && p.lenta && p.tendencia) {
+        const c = m.fechadas.map((x: { c: number }) => x.c), f = ema(c, p.rapida), s = ema(c, p.lenta), t = ema(c, p.tendencia);
+        const cruzou = (f[i - 1] <= s[i - 1]) !== (f[i] <= s[i]);
+        leitura = { tend: c[i] > t[i] ? "alta" : "baixa", medias: f[i] > s[i] ? "acima" : "abaixo", cruzou };
+      }
       if (v.habilitado && sinal) {
         const { count } = await admin.from("operacoes").select("id", { count: "exact", head: true }).eq("par", v.par).eq("vela_sinal", vela);
         if (count) status = "operacao";
       }
-      return { par: v.par, habilitado: v.habilitado, status, lado: sinal?.lado ?? null, motivo: sinal?.motivo ?? null, preco: m.preco, vela, analisado_em };
+      return { par: v.par, habilitado: v.habilitado, status, lado: sinal?.lado ?? null, motivo: sinal?.motivo ?? null, leitura, preco: m.preco, vela, analisado_em };
     } catch (_) {
       return { par: v.par, habilitado: v.habilitado, status: "indisponivel", lado: null, motivo: null, preco: null, vela: null, analisado_em };
     }

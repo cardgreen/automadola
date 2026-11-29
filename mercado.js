@@ -1,6 +1,6 @@
 // AutomaDólar — dados de mercado ao vivo (Binance) e terminal com as decisões reais do robô
-import { sb, SUPABASE_URL, SUPABASE_KEY, esc, preco, cls } from "./config.js?v=10";
-import { t, idioma, LOCALE } from "./i18n.js?v=10";
+import { sb, SUPABASE_URL, SUPABASE_KEY, esc, preco, cls } from "./config.js?v=12";
+import { t, idioma, LOCALE } from "./i18n.js?v=12";
 
 export const PARES = [
   { s: "btcusdt", n: "BTC/USDT", c: "#f7931a", l: "₿" },
@@ -152,9 +152,14 @@ export function iniciarVarredura(el, opAberta = () => null) {
       if (v.par === "BTCUSDT" && aberta) st = "operacao";
       const txt = { sem_sinal: t("st_sem"), sinal: v.habilitado ? t("st_sinal") : t("st_sinal_obs"), operacao: t("st_op"), indisponivel: t("st_indisp") }[st];
       const lado = v.lado ? " · " + (v.lado === "compra" ? t("compra") : t("venda")) : "";
+      const L = v.leitura;
+      const motivo = st === "indisponivel" ? t("rz_indisp")
+        : st === "operacao" && !v.lado ? t("rz_op")
+        : v.lado ? t(v.lado === "compra" ? "rz_cruz_c" : "rz_cruz_v")
+        : L ? (L.cruzou ? t("rz_contra") : t("rz_espera").replace("{t}", t("tend_" + L.tend)).replace("{m}", t("med_" + L.medias))) : "";
       const hora = new Date(v.analisado_em).toLocaleTimeString(LOCALE[idioma()], { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
       return `<li class="vr st-${st}"><i style="background:${ic.c}">${ic.l}</i>
-        <span class="vr-m"><b>${v.par.replace("USDT", "/USDT")}</b><small>${esc(txt + lado)}${v.motivo ? " — " + esc(v.motivo) : ""}</small></span>
+        <span class="vr-m"><b>${v.par.replace("USDT", "/USDT")}</b><small>${esc(txt + lado)}${motivo ? " — " + esc(motivo) : ""}</small></span>
         <span class="vr-d"><em class="${v.habilitado ? "hab" : "obs"}">${esc(v.habilitado ? t("habilitado") : t("observacao"))}</em><small>${esc(t("ultima_analise"))} ${hora}</small></span></li>`;
     }).join("");
   };
