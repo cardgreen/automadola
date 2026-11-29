@@ -2,7 +2,7 @@
 // Validação fora da amostra: escolhe os parâmetros nos primeiros 2/3 do período (treino)
 // e mede o resultado só nos últimos 1/3 (teste), que a escolha nunca viu.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { ESTRATEGIAS, backtest } from "./motor.js";
+import { ESTRATEGIAS, backtest, backtestRotacao, alinharSeries } from "./motor.js";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -35,7 +35,9 @@ async function carregar(intervalo: string, par = "BTCUSDT") {
 Deno.serve(async (req) => {
   const { data: cfg } = await admin.from("config_interna").select("valor").eq("chave", "cron_secret").single();
   if (!cfg || req.headers.get("x-cron-secret") !== cfg.valor) return json({ erro: "não autorizado" }, 401);
-  const { intervalo, estrategia, par = "BTCUSDT", fixo } = await req.json();
+  const corpo = await req.json();
+  if (corpo.acao === "rotacao") return json(await rotacao(corpo.pares ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]));
+  const { intervalo, estrategia, par = "BTCUSDT", fixo } = corpo;
   if (!ESTRATEGIAS[estrategia] || !GRADES[estrategia]) return json({ erro: "estratégia desconhecida" }, 400);
   if (!/^[A-Z]{3,10}USDT$/.test(par)) return json({ erro: "par inválido" }, 400);
 
@@ -77,4 +79,26 @@ Deno.serve(async (req) => {
   return json({ par, intervalo, estrategia, velas: velas.length, combinacoes: GRADES[estrategia].length,
     escolhida: melhor.g, treino: resumo(melhor.r), teste: resumo(teste) });
 });
+// Rotação por momento entre várias moedas, com escolha de parâmetros no treino e medição no teste.
+async function rotacao(pares: string[]) {
+  const bruto: Record<string, any[]> = {};
+  for (const p of pares) { if (!/^[A-Z]{3,10}USDT$/.test(p)) throw new Error("par inválido"); bruto[p] = await carregar("1h", p); }
+  const series = alinharSeries(bruto);
+  const n = series[pares[0]].length, corte = Math.floor(n * 2 / 3);
+  const cesta = (de: number, ate: number) => pares.reduce((s, p) => s + series[p][ate - 1].c / series[p][de].o - 1, 0) / pares.length;
+  const grade: any[] = [];
+  for (const janela of [72, 168, 336]) for (const stop_atr of [0, 3]) for (const passo of [24, 72]) grade.push({ janela, stop_atr, passo });
+  const linhas = grade.map((g) => ({ g, treino: backtestRotacao(series, g, { de: 0, ate: corte }) }));
+  const melhor = linhas.filter((l) => l.treino.operacoes >= 10).sort((a, b) => b.treino.resultado - a.treino.resultado)[0] ?? linhas[0];
+  const teste = backtestRotacao(series, melhor.g, { de: corte, ate: n });
+  const ano = backtestRotacao(series, melhor.g);
+  const porPar: Record<string, number> = {};
+  for (const o of ano.ops) porPar[o.par] = (porPar[o.par] ?? 0) + 1;
+  return {
+    velas: n, inicio: new Date(series[pares[0]][0].t).toISOString(), corte: new Date(series[pares[0]][corte].t).toISOString(),
+    escolhida: melhor.g, treino: resumo(melhor.treino), teste: resumo(teste), ano: { ...resumo(ano), ret: +(ano.retorno * 100).toFixed(1), por_moeda: porPar },
+    cesta_parada: { treino: +(cesta(0, corte) * 100).toFixed(1), teste: +(cesta(corte, n) * 100).toFixed(1), ano: +(cesta(0, n) * 100).toFixed(1) },
+    todas: linhas.map((l) => ({ ...l.g, ops: l.treino.operacoes, res_treino: +l.treino.resultado.toFixed(1) })),
+  };
+}
 const resumo = (m: any) => ({ ops: m.operacoes, acerto: +(m.assertividade * 100).toFixed(1), resultado: +m.resultado.toFixed(2), fl: Number.isFinite(m.fator_lucro) ? +m.fator_lucro.toFixed(2) : null, dd: +(m.max_queda * 100).toFixed(1) });

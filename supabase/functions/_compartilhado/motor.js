@@ -233,3 +233,56 @@ export function metricas(ops, saldoInicial, saldoFinal, maxDD) {
     saldo_final: saldoFinal,
   };
 }
+
+/* ---------------- Rotação por momento (várias moedas) ---------------- */
+// A cada "passo" velas, compra a moeda que mais subiu nas últimas "janela" velas, desde que esteja acima da
+// média de tendência. Se nenhuma estiver em alta, fica de fora (em caixa). Só compra, sem alavancagem.
+// series: { PAR: velas[] } com as mesmas datas (use alinharSeries antes).
+export function alinharSeries(series) {
+  const pares = Object.keys(series);
+  const comuns = pares.map((p) => new Set(series[p].map((v) => v.t))).reduce((a, b) => new Set([...a].filter((t) => b.has(t))));
+  const out = {};
+  for (const p of pares) out[p] = series[p].filter((v) => comuns.has(v.t));
+  return out;
+}
+
+export function backtestRotacao(series, params = {}, { saldoInicial = 1000, custos = CUSTOS_PADRAO, de = 0, ate } = {}) {
+  const p = { janela: 168, passo: 24, tendencia: 200, stop_atr: 3, ...params };
+  const pares = Object.keys(series), n = series[pares[0]].length;
+  ate = ate ?? n;
+  const ind = {};
+  for (const par of pares) { const c = series[par].map((v) => v.c); ind[par] = { c, t: ema(c, p.tendencia), a: atr(series[par], 14) }; }
+  let saldo = saldoInicial, pico = saldoInicial, maxDD = 0, op = null;
+  const ops = [];
+  const fechar = (i, preco, motivo) => {
+    const px = comSlippage(preco, "compra", false, custos);
+    const r = resultadoOperacao({ lado: "compra", entrada: op.entrada, saida: px, nocional: op.nocional, custos });
+    saldo += r.liquido;
+    ops.push({ par: op.par, lado: "compra", entrada: op.entrada, saida: px, nocional: op.nocional, liquido: r.liquido, taxas: r.taxas, motivo, t0: op.t, t1: series[op.par][i].t });
+    op = null; pico = Math.max(pico, saldo); maxDD = Math.max(maxDD, (pico - saldo) / pico);
+  };
+  const inicio = Math.max(de, p.janela, p.tendencia, 1);
+  for (let i = inicio; i < ate; i++) {
+    if (op) {
+      const v = series[op.par][i];
+      if (op.stop != null && v.l <= op.stop) fechar(i, Math.min(op.stop, v.o), "stop");
+    }
+    if ((i - inicio) % p.passo !== 0 || i + 1 >= ate) continue;
+    // escolhe a moeda com maior alta na janela, só se estiver acima da tendência e com alta positiva
+    let melhor = null, melhorRet = 0;
+    for (const par of pares) {
+      const { c, t } = ind[par];
+      if (t[i] == null || c[i] <= t[i]) continue;
+      const ret = c[i] / c[i - p.janela] - 1;
+      if (ret > melhorRet) { melhorRet = ret; melhor = par; }
+    }
+    if (op && op.par !== melhor) fechar(i + 1, series[op.par][i + 1].o, "troca");
+    if (!op && melhor) {
+      const entrada = comSlippage(series[melhor][i + 1].o, "compra", true, custos);
+      const a = ind[melhor].a[i];
+      op = { par: melhor, entrada, nocional: saldo, t: series[melhor][i + 1].t, stop: p.stop_atr > 0 && a ? entrada - p.stop_atr * a : null };
+    }
+  }
+  if (op) fechar(ate - 1, series[op.par][ate - 1].c, "fim");
+  return { estrategia: "rotacao_momento", params: p, ...metricas(ops, saldoInicial, saldo, maxDD), ops };
+}
