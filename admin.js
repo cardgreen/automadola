@@ -96,6 +96,10 @@ function render(d, clientes) {
   const nomeE = (k) => ESTRATEGIAS[k]?.nome || (k === "momento_1m_antigo" ? "Versão antiga (1 minuto, alavancagem 10x)" : k);
   $("tEst").innerHTML = (d.por_estrategia || []).map((e) => `<tr><td>${esc(nomeE(e.estrategia))}</td><td class="n">${e.operacoes}</td><td class="n">${pct(e.positivas / e.operacoes)}</td><td class="n ${cls(e.resultado)}">${sinal(e.resultado)}</td></tr>`).join("") || '<tr><td colspan="4" class="mut">Sem operações fechadas ainda.</td></tr>';
 
+  const perA = { treino: "Treino", teste: "Validação (recente)" };
+  $("tAlvos").innerHTML = (d.alvos || []).map((b) => `<tr><td><b>${(+b.params.alvo_r).toLocaleString("pt-BR")}× o risco</b>${+b.params.alvo_r === 3 ? ' <span class="chip on">atual</span>' : ""}</td><td>${perA[b.periodo] || b.periodo}</td>
+    <td class="n">${b.operacoes}</td><td class="n">${pct(b.assertividade)}</td><td class="n ${cls(b.resultado)}">${sinal(b.resultado)}</td><td class="n ${cls(b.retorno)}">${pct(b.retorno)}</td><td class="n">${pct(b.max_queda)}</td></tr>`).join("") || '<tr><td colspan="7" class="mut">Sem comparação ainda.</td></tr>';
+
   const per = { teste: "Teste (fora da amostra)", completo: "Período completo" };
   $("tBt").innerHTML = (d.backtests || []).filter((b) => b.periodo === "teste").map((b) => {
     const c = (d.backtests || []).find((x) => x.estrategia === b.estrategia && x.intervalo === b.intervalo && x.periodo === "completo");

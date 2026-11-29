@@ -102,6 +102,12 @@
     </div>
 
     <div class="card sec">
+      <h2>Comparação de alvos (BTC/USDT, velas de 1h)</h2>
+      <p class="note" style="margin:0 0 8px">Mesmas regras de entrada, stop (1,5× ATR) e custos; muda só o alvo. Treino = primeiros 2/3 do último ano; Validação = último 1/3, mais recente. A demo continua rodando com alvo de 3× o risco.</p>
+      <div class="scroll"><table><thead><tr><th>Alvo</th><th>Período</th><th class="n">Ops</th><th class="n">Acerto</th><th class="n">Resultado líquido</th><th class="n">Retorno</th><th class="n">Maior queda</th></tr></thead><tbody id="tAlvos"></tbody></table></div>
+    </div>
+
+    <div class="card sec">
       <h2>Backtests com histórico real da Binance (BTC/USDT)</h2>
       <p class="note" style="margin:0 0 8px">Parâmetros escolhidos nos primeiros 2/3 do período e medidos nos últimos 1/3 (período de teste, que a escolha não viu). Inclui taxa de 0,04% e deslizamento de 0,02% por lado, risco de 1% por operação.</p>
       <div class="scroll"><table><thead><tr><th>Estratégia</th><th>Velas</th><th>Período</th><th class="n">Ops</th><th class="n">Acerto</th><th class="n">Fator de lucro</th><th class="n">Retorno</th><th class="n">Queda máx.</th><th class="n">Só segurar BTC</th></tr></thead><tbody id="tBt"></tbody></table></div>
@@ -131,6 +137,6 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="admin.js?v=8"></script>
+<script type="module" src="admin.js?v=10"></script>
 </body>
 </html>

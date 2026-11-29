@@ -2,11 +2,13 @@
 import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js";
 import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js";
 import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js";
-import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade } from "./mercado.js";
+import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js";
 
 let iniciado = false, user = null, conta = null, cfg = null, ops = [], fechadas = [], fechs = [], tickets = [];
 let canal = null, rtOk = false, loop = null, periodo = 7, vistos = null, telaLogin = false;
-let termLanding = null, termApp = null, landingPronta = false;
+let termLanding = null, termApp = null, landingPronta = false, varLanding = null, varApp = null, filtroEst = "atual";
+const antiga = (o) => !o.estrategia || o.estrategia === "momento_1m_antigo";
+const doFiltro = (lista) => filtroEst === "todas" ? lista : lista.filter((o) => (filtroEst === "antiga") === antiga(o));
 
 aplicar();
 iniciarCotacoes();
@@ -33,6 +35,7 @@ function iniciarLanding() {
     montarFaixa($("faixa")); montarGrade($("grade")); fundoAnimado();
   }
   if (!termLanding) termLanding = iniciarTerminal($("termLanding"));
+  if (!varLanding) varLanding = iniciarVarredura($("varLanding"));
   montarAtividade($("ativLanding"));
 }
 function renderLanding() { if (!$("landing").hidden) { montarAtividade($("ativLanding")); aplicar($("grade")); } }
@@ -141,6 +144,7 @@ function entrar(session) {
   setTimeout(async () => {
     carregar(); assinar(); carregarTickets(); iniciarChat();
     if (!termApp) termApp = iniciarTerminal($("termApp"), { comAtividade: false });
+    if (!varApp) varApp = iniciarVarredura($("varApp"), () => ops.find((o) => o.status === "aberta"));
     const { data } = await sb.rpc("is_admin"); $("lAdmin").hidden = !data;
   }, 0);
   loop = setInterval(carregar, 15000);
@@ -152,7 +156,7 @@ async function carregar() {
   const [c, o, h, f, e] = await Promise.all([
     sb.from("contas").select("*").maybeSingle(),
     sb.from("operacoes").select("*").order("id", { ascending: false }).limit(150),
-    sb.from("operacoes").select("fechada_em,resultado,taxas").eq("status", "fechada").order("fechada_em", { ascending: true }).limit(5000),
+    sb.from("operacoes").select("fechada_em,resultado,taxas,estrategia").eq("status", "fechada").order("fechada_em", { ascending: true }).limit(5000),
     sb.from("fechamentos_diarios").select("*").order("dia", { ascending: false }).limit(60),
     sb.from("estrategia_config").select("estrategia,intervalo,risco,pausado,motivo_pausa").eq("id", 1).maybeSingle(),
   ]);
@@ -210,6 +214,12 @@ document.addEventListener("click", (e) => {
     periodo = +p.dataset.per;
     document.querySelectorAll("[data-per]").forEach((b) => b.setAttribute("aria-pressed", b === p));
     desenharGrafico();
+  }
+  const fe = e.target.closest("button[data-est]");
+  if (fe) {
+    filtroEst = fe.dataset.est;
+    document.querySelectorAll("[data-est]").forEach((b) => b.setAttribute("aria-pressed", b === fe));
+    render();
   }
   const s = e.target.closest("button[data-sup]");
   if (s) {
@@ -432,26 +442,29 @@ function render() {
   $("sPct").textContent = (p > 0 ? "+" : "") + pct(p) + (p >= 0 ? " ↗" : " ↘"); $("sPct").className = "chipv" + (p < 0 ? " neg" : "");
   desenharGrafico();
 
-  $("cnt0").innerHTML = contador(fechadas); $("cnt1").innerHTML = contador(fechadas);
-  $("tUlt").innerHTML = ops.length ? ops.slice(0, 4).map((o) => linhaHist(o, true)).join("") : `<tr><td colspan="3" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
-  $("tHist").innerHTML = ops.length ? ops.map((o) => linhaHist(o, false)).join("") : `<tr><td colspan="4" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
+  const opsAtual = ops.filter((o) => !antiga(o)), opsF = doFiltro(ops), fechF = doFiltro(fechadas);
+  $("avisoAntiga").hidden = filtroEst !== "antiga";
+  $("cnt0").innerHTML = contador(fechadas.filter((o) => !antiga(o))); $("cnt1").innerHTML = contador(fechF);
+  $("tUlt").innerHTML = opsAtual.length ? opsAtual.slice(0, 4).map((o) => linhaHist(o, true)).join("") : `<tr><td colspan="3" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
+  $("tHist").innerHTML = opsF.length ? opsF.map((o) => linhaHist(o, false)).join("") : `<tr><td colspan="4" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
   vistos = new Set(ops.map((o) => o.id));
 
-  const ini = inicioHojeBR(), hoje = fechadas.filter((o) => new Date(o.fechada_em) >= ini);
+  const ini = inicioHojeBR(), hoje = fechF.filter((o) => new Date(o.fechada_em) >= ini);
   const dia = hoje.reduce((s, o) => s + +o.resultado, 0), hPos = hoje.filter((o) => +o.resultado > 0).length;
   $("hData").textContent = new Date().toLocaleDateString(LOCALE[idioma()], { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
   $("hRes").textContent = sinal(dia); $("hRes").className = "v " + cls(dia);
   $("hN").textContent = hoje.length; $("hAc").textContent = hoje.length ? pct(hPos / hoje.length, 0) : "—";
-  const tPos = fechadas.filter((o) => +o.resultado > 0).length, tRes = fechadas.reduce((s, o) => s + +o.resultado, 0);
-  $("tN").textContent = fechadas.length; $("tWL").innerHTML = '<span class="pos">' + tPos + '</span> / <span class="neg">' + (fechadas.length - tPos) + "</span>";
-  $("tAc").textContent = fechadas.length ? pct(tPos / fechadas.length) : "—";
-  $("tTx").textContent = usd(fechadas.reduce((s, o) => s + +(o.taxas || 0), 0));
+  const tPos = fechF.filter((o) => +o.resultado > 0).length, tRes = fechF.reduce((s, o) => s + +o.resultado, 0);
+  $("tN").textContent = fechF.length; $("tWL").innerHTML = '<span class="pos">' + tPos + '</span> / <span class="neg">' + (fechF.length - tPos) + "</span>";
+  $("tAc").textContent = fechF.length ? pct(tPos / fechF.length) : "—";
+  $("tTx").textContent = usd(fechF.reduce((s, o) => s + +(o.taxas || 0), 0));
   $("tRes").textContent = sinal(tRes); $("tRes").className = cls(tRes);
   $("lFech").innerHTML = fechs.length ? fechs.map((f) =>
     "<li><span>" + new Date(f.dia + "T12:00:00").toLocaleDateString(LOCALE[idioma()], { weekday: "short", day: "2-digit", month: "2-digit" }) +
     "<small>" + f.operacoes + " · " + f.positivas + "/" + f.negativas + " · " + usd(f.saldo_final) + "</small></span>" +
     '<span class="' + cls(f.resultado) + '">' + sinal(f.resultado) + "</span></li>").join("") : `<li class="empty">${esc(t("fech_vazio"))}</li>`;
 
+  varApp?.redesenhar();
   $("pNome").textContent = conta.nome || "Cliente";
   if (cfg) {
     $("pEst").textContent = (ESTRATEGIAS[cfg.estrategia]?.nome || cfg.estrategia) + " · " + (cfg.intervalo === "1h" ? "1h" : "15 min");
@@ -459,6 +472,7 @@ function render() {
   }
 }
 function aoTrocarIdioma() {
+  varApp?.redesenhar(); varLanding?.redesenhar();
   if (chat.length === 1) chat[0].txt = t("assistente_ola");
   if (chat.length) renderChat();
   renderTickets();

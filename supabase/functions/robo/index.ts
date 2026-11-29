@@ -152,11 +152,45 @@ async function analise() {
   return d;
 }
 
+// Varredura: mesma estratégia em 5 moedas. Só o BTC é habilitado para simular; as outras ficam em observação.
+const VARREDURA = [
+  { par: "BTCUSDT", habilitado: true }, { par: "BNBUSDT", habilitado: false }, { par: "ETHUSDT", habilitado: false },
+  { par: "SOLUSDT", habilitado: false }, { par: "XRPUSDT", habilitado: false },
+];
+let cacheVarredura: { t: number; d: unknown } | null = null;
+async function varredura() {
+  if (cacheVarredura && Date.now() - cacheVarredura.t < 60_000) return cacheVarredura.d;
+  const cfg = await config();
+  const est = ESTRATEGIAS[cfg.estrategia];
+  const p = { ...est.padrao, ...cfg.params };
+  const itens = await Promise.all(VARREDURA.map(async (v) => {
+    const analisado_em = new Date().toISOString();
+    try {
+      const m = await mercado(v.par, cfg.intervalo);
+      const i = m.fechadas.length - 1;
+      const sinal = est.preparar(m.fechadas, p)(i);
+      const vela = new Date(m.fechadas[i].t).toISOString();
+      let status = sinal ? "sinal" : "sem_sinal";
+      if (v.habilitado && sinal) {
+        const { count } = await admin.from("operacoes").select("id", { count: "exact", head: true }).eq("par", v.par).eq("vela_sinal", vela);
+        if (count) status = "operacao";
+      }
+      return { par: v.par, habilitado: v.habilitado, status, lado: sinal?.lado ?? null, motivo: sinal?.motivo ?? null, preco: m.preco, vela, analisado_em };
+    } catch (_) {
+      return { par: v.par, habilitado: v.habilitado, status: "indisponivel", lado: null, motivo: null, preco: null, vela: null, analisado_em };
+    }
+  }));
+  const d = { intervalo: cfg.intervalo, estrategia: cfg.estrategia, pausado: cfg.pausado, itens };
+  cacheVarredura = { t: Date.now(), d };
+  return d;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const body = await req.json().catch(() => ({}));
     if (body.acao === "analise") return json(await analise());
+    if (body.acao === "varredura") return json(await varredura());
     if (body.acao === "ciclo") {
       const { data: s } = await admin.from("config_interna").select("valor").eq("chave", "cron_secret").single();
       if (!s?.valor || req.headers.get("x-cron-secret") !== s.valor) return json({ erro: "não autorizado" }, 401);

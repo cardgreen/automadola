@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='8' fill='%23050706'/%3E%3Crect x='6' y='19' width='5' height='9' rx='1' fill='%2322c55e'/%3E%3Crect x='14' y='14' width='5' height='14' rx='1' fill='%2322c55e'/%3E%3Crect x='22' y='9' width='5' height='19' rx='1' fill='%2322c55e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -54,6 +54,8 @@
     <span class="kicker" data-i18n="mercados_k">MERCADOS AO VIVO</span>
     <h2 data-i18n="mercados_t">O robô lê o mercado vela por vela</h2>
     <p data-i18n="mercados_p"></p>
+    <div class="card var-card"><div class="h"><b data-i18n="varredura_t">Varredura de mercados</b><span class="term-vivo">● LIVE</span></div>
+      <p class="p mut" style="margin:0 0 4px;font-size:12.5px" data-i18n="varredura_p"></p><ul class="varr" id="varLanding"></ul></div>
     <div class="grade-mk" id="grade"></div>
   </section>
 
@@ -163,6 +165,8 @@
 
     <!-- OPERAÇÕES (histórico + resultados) -->
     <section class="view" id="v-operacoes">
+      <div class="seg largo tres" role="group" aria-label="Estratégia"><button data-est="atual" aria-pressed="true" data-i18n="est_atual">Estratégia atual</button><button data-est="antiga" aria-pressed="false" data-i18n="est_antiga">Antiga (1 min)</button><button data-est="todas" aria-pressed="false" data-i18n="est_todas">Todas</button></div>
+      <p class="p mut aviso-antiga" id="avisoAntiga" hidden data-i18n="antiga_aviso"></p>
       <div class="card">
         <div class="h"><b data-i18n="hoje">Hoje</b><span class="lab" id="hData"></span></div>
         <div class="grid3">
@@ -205,6 +209,8 @@
         <div class="opline" id="opLine" hidden><span id="oTxt"></span><b id="oParc"></b></div>
         <button class="bt g full" id="bRobo">—</button>
       </div>
+      <div class="card var-card"><div class="h"><b data-i18n="varredura_t">Varredura de mercados</b><span class="term-vivo">● LIVE</span></div>
+        <p class="p mut" style="margin:0 0 4px;font-size:12.5px" data-i18n="varredura_p"></p><ul class="varr" id="varApp"></ul></div>
       <div class="terminal pequeno">
         <div class="term-top"><i></i><i></i><i></i><span>automadolar://robo</span><b class="term-vivo">● LIVE</b></div>
         <div class="term-corpo" id="termApp"></div>
@@ -267,6 +273,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>

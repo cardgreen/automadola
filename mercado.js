@@ -133,3 +133,37 @@ export async function montarAtividade(el) {
   el.innerHTML = (data || []).length ? data.slice(0, 8).map((o) => `<li><span>${o.lado === "compra" ? t("compra") : t("venda")} BTC<small>${new Date(o.fechada_em).toLocaleString(LOCALE[idioma()], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} · ${esc(o.motivo_saida || "")}</small></span><span class="${cls(o.retorno_pct)}">${o.retorno_pct > 0 ? "+" : ""}${(+o.retorno_pct).toFixed(2)}%</span></li>`).join("")
     : `<li class="empty">${esc(t("atividade_vazia"))}</li>`;
 }
+
+/* ---------- varredura de 5 moedas (mesma estratégia; só BTC habilitado) ---------- */
+export async function buscarVarredura() {
+  const r = await fetch(SUPABASE_URL + "/functions/v1/robo", { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY }, body: JSON.stringify({ acao: "varredura" }) });
+  if (!r.ok) throw new Error("varredura indisponível");
+  return r.json();
+}
+export function iniciarVarredura(el, opAberta = () => null) {
+  let ultimo = null;
+  const ICON = Object.fromEntries(PARES.map((p) => [p.s.toUpperCase(), p]));
+  const desenhar = () => {
+    if (!ultimo) return;
+    const aberta = opAberta();
+    el.innerHTML = ultimo.itens.map((v) => {
+      const ic = ICON[v.par] || { c: "#888", l: "?" };
+      let st = v.status;
+      if (v.par === "BTCUSDT" && aberta) st = "operacao";
+      const txt = { sem_sinal: t("st_sem"), sinal: v.habilitado ? t("st_sinal") : t("st_sinal_obs"), operacao: t("st_op"), indisponivel: t("st_indisp") }[st];
+      const lado = v.lado ? " · " + (v.lado === "compra" ? t("compra") : t("venda")) : "";
+      const hora = new Date(v.analisado_em).toLocaleTimeString(LOCALE[idioma()], { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+      return `<li class="vr st-${st}"><i style="background:${ic.c}">${ic.l}</i>
+        <span class="vr-m"><b>${v.par.replace("USDT", "/USDT")}</b><small>${esc(txt + lado)}${v.motivo ? " — " + esc(v.motivo) : ""}</small></span>
+        <span class="vr-d"><em class="${v.habilitado ? "hab" : "obs"}">${esc(v.habilitado ? t("habilitado") : t("observacao"))}</em><small>${esc(t("ultima_analise"))} ${hora}</small></span></li>`;
+    }).join("");
+  };
+  const passo = async () => {
+    try { ultimo = await buscarVarredura(); }
+    catch (_) { ultimo = { itens: (ultimo?.itens || PARES.filter((p) => p.s !== "dogeusdt").map((p) => ({ par: p.s.toUpperCase(), habilitado: p.s === "btcusdt" }))).map((v) => ({ ...v, status: "indisponivel", analisado_em: new Date().toISOString(), motivo: null, lado: null })) }; }
+    desenhar();
+  };
+  passo();
+  const id = setInterval(passo, 60000);
+  return { parar: () => clearInterval(id), redesenhar: desenhar };
+}
