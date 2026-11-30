@@ -1,6 +1,6 @@
 // AutomaDólar — painel administrativo (monitoramento e configuração; nunca edita saldos ou resultados)
-import { sb, $, esc, usd, sinal, cls, pct, dataHora, toast, confirmar } from "./config.js?v=15";
-import { ESTRATEGIAS } from "./supabase/functions/_compartilhado/motor.js?v=15";
+import { sb, $, esc, usd, sinal, cls, pct, dataHora, toast, confirmar } from "./config.js?v=16";
+import { ESTRATEGIAS } from "./supabase/functions/_compartilhado/motor.js?v=16";
 
 let iniciado = false, user = null, dados = null;
 const ROTULO = { media: "Média (velas)", rapida: "Média rápida", lenta: "Média lenta", tendencia: "Média de tendência", periodo: "Período",

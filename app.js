@@ -1,8 +1,8 @@
 // AutomaDólar — apresentação + app do cliente (ambiente demonstrativo)
-import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=15";
-import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=15";
-import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=15";
-import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=15";
+import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=16";
+import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=16";
+import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=16";
+import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=16";
 
 let iniciado = false, user = null, conta = null, cfg = null, ops = [], fechadas = [], fechs = [], tickets = [];
 let canal = null, rtOk = false, loop = null, periodo = 7, vistos = null, telaLogin = false;
@@ -518,6 +518,7 @@ function render() {
     "<small>" + f.operacoes + " · " + f.positivas + "/" + f.negativas + " · " + usd(f.saldo_final) + "</small></span>" +
     '<span class="' + cls(f.resultado) + '">' + sinal(f.resultado) + "</span></li>").join("") : `<li class="empty">${esc(t("fech_vazio"))}</li>`;
 
+  $("saudacao").textContent = saudacao();
   avisoMeta();
   varApp?.redesenhar();
   $("pNome").textContent = conta.nome || "Cliente";
@@ -526,6 +527,15 @@ function render() {
     $("pRisco").textContent = pct(cfg.risco);
   }
 }
+// "Olá, Nome" com o nome do perfil. Sem nome cadastrado (vazio ou só o começo do e-mail, que é o padrão do cadastro): "Olá!".
+function saudacao() {
+  let nome = String(conta?.nome || "").trim().replace(/\s+/g, " ");
+  const doEmail = String(user?.email || "").split("@")[0].toLowerCase();
+  if (!nome || nome.toLowerCase() === doEmail) return t("ola_sem");
+  if (nome === nome.toUpperCase()) nome = nome.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+  return t("ola").replace("{n}", nome);
+}
+
 // Aviso de meta batida: uma vez por dia, por conta, neste aparelho.
 function avisoMeta() {
   const m = metaHoje();
