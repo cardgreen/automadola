@@ -2,7 +2,7 @@
 // Validação fora da amostra: escolhe os parâmetros nos primeiros 2/3 do período (treino)
 // e mede o resultado só nos últimos 1/3 (teste), que a escolha nunca viu.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { ESTRATEGIAS, backtest, backtestRotacao, alinharSeries } from "./motor.js";
+import { ESTRATEGIAS, backtest, backtestRotacao, backtestVarredura, alinharSeries } from "./motor.js";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -21,12 +21,12 @@ function comb(g: { par: number[][]; stop_atr: number[]; alvo_r: number[] }, f: (
 }
 
 async function carregar(intervalo: string, par = "BTCUSDT") {
-  const velas: { t: number; o: number; h: number; l: number; c: number }[] = [];
+  const velas: { t: number; o: number; h: number; l: number; c: number; v: number }[] = [];
   for (let de = 0; ; de += 1000) {
-    const { data, error } = await admin.from("historico_velas").select("aberta_em,abertura,maxima,minima,fechamento")
+    const { data, error } = await admin.from("historico_velas").select("aberta_em,abertura,maxima,minima,fechamento,volume")
       .eq("par", par).eq("intervalo", intervalo).order("aberta_em").range(de, de + 999);
     if (error) throw error;
-    for (const r of data) velas.push({ t: Date.parse(r.aberta_em), o: +r.abertura, h: +r.maxima, l: +r.minima, c: +r.fechamento });
+    for (const r of data) velas.push({ t: Date.parse(r.aberta_em), o: +r.abertura, h: +r.maxima, l: +r.minima, c: +r.fechamento, v: +r.volume });
     if (data.length < 1000) break;
   }
   return velas;
@@ -36,6 +36,7 @@ Deno.serve(async (req) => {
   const { data: cfg } = await admin.from("config_interna").select("valor").eq("chave", "cron_secret").single();
   if (!cfg || req.headers.get("x-cron-secret") !== cfg.valor) return json({ erro: "não autorizado" }, 401);
   const corpo = await req.json();
+  if (corpo.acao === "varredura") return json(await varredura(corpo.pares ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]));
   if (corpo.acao === "rotacao") return json(await rotacao(corpo.pares ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]));
   const { intervalo, estrategia, par = "BTCUSDT", fixo } = corpo;
   if (!ESTRATEGIAS[estrategia] || !GRADES[estrategia]) return json({ erro: "estratégia desconhecida" }, 400);
@@ -102,3 +103,37 @@ async function rotacao(pares: string[]) {
   };
 }
 const resumo = (m: any) => ({ ops: m.operacoes, acerto: +(m.assertividade * 100).toFixed(1), resultado: +m.resultado.toFixed(2), fl: Number.isFinite(m.fator_lucro) ? +m.fator_lucro.toFixed(2) : null, dd: +(m.max_queda * 100).toFixed(1) });
+
+// Varredura de 5 moedas x estratégia atual só no BTC: mesmo período, mesma regra, mesmo risco, mesmos custos.
+// Nada é escolhido aqui: usa os parâmetros que já estão rodando na demo. Treino = 2/3 iniciais, validação = 1/3 final.
+async function varredura(pares: string[]) {
+  const { data: cfg } = await admin.from("estrategia_config").select("*").eq("id", 1).single();
+  const bruto: Record<string, any[]> = {};
+  for (const p of pares) { if (!/^[A-Z]{3,10}USDT$/.test(p)) throw new Error("par inválido"); bruto[p] = await carregar(cfg.intervalo, p); }
+  const series = alinharSeries(bruto);
+  const n = series[pares[0]].length, corte = Math.floor(n * 2 / 3), risco = Number(cfg.risco);
+  const iso = (i: number) => new Date(series[pares[0]][Math.min(i, n - 1)].t).toISOString();
+  const periodos: [string, number, number][] = [["treino", 0, corte], ["teste", corte, n], ["completo", 0, n]];
+  const versoes: Record<string, (de: number, ate: number) => any> = {
+    BTCUSDT: (de, ate) => backtest(series.BTCUSDT, cfg.estrategia, cfg.params, { risco, de, ate }),
+    VARREDURA5: (de, ate) => backtestVarredura(series, cfg.estrategia, cfg.params, { risco, de, ate, filtro_volume: true }),
+    VARREDURA5_SEM_VOLUME: (de, ate) => backtestVarredura(series, cfg.estrategia, cfg.params, { risco, de, ate, filtro_volume: false }),
+  };
+  const bhBTC = (de: number, ate: number) => series.BTCUSDT[ate - 1].c / series.BTCUSDT[de].o - 1;
+  const linhas: Record<string, unknown>[] = [], saida: Record<string, any> = {};
+  for (const [nome, f] of Object.entries(versoes)) {
+    saida[nome] = {};
+    for (const [per, de, ate] of periodos) {
+      const m = f(de, ate);
+      linhas.push({ par: nome, intervalo: cfg.intervalo, estrategia: cfg.estrategia, params: { ...m.params, risco }, periodo: per, inicio: iso(de), fim: iso(ate - 1),
+        operacoes: m.operacoes, positivas: m.positivas, negativas: m.negativas, assertividade: m.assertividade, resultado: m.resultado, retorno: m.retorno,
+        fator_lucro: Number.isFinite(m.fator_lucro) ? m.fator_lucro : null, taxas: m.taxas, max_queda: m.max_queda, selecionada: false,
+        referencia_buy_hold: bhBTC(de, ate), experimento: "varredura" });
+      saida[nome][per] = { ...resumo(m), taxas: +m.taxas.toFixed(2), ...(m.por_par ? { por_par: Object.fromEntries(Object.entries(m.por_par).map(([k, v]: any) => [k, { ops: v.ops, res: +v.resultado.toFixed(2) }])), ciclos: m.ciclos, sem_entrada: m.sem_entrada } : {}) };
+    }
+  }
+  await admin.from("backtests").delete().eq("experimento", "varredura");
+  const { error } = await admin.from("backtests").insert(linhas);
+  if (error) throw error;
+  return { velas: n, inicio: iso(0), corte: iso(corte), fim: iso(n - 1), estrategia: cfg.estrategia, params: cfg.params, risco, resultados: saida };
+}

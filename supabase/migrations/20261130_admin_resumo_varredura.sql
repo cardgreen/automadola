@@ -1,0 +1,3 @@
+-- admin_resumo passa a devolver a chave 'varredura' (backtests com experimento = 'varredura').
+-- Definição completa aplicada no Supabase pela migração admin_resumo_varredura.
+-- Também: operações 454 e 455 (motor antigo, alavancagem 10x, sem estratégia gravada) marcadas como momento_1m_antigo; resultados inalterados.

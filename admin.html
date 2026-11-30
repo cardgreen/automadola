@@ -102,6 +102,12 @@
     </div>
 
     <div class="card sec">
+      <h2>Varredura de 5 moedas × estratégia atual só no BTC</h2>
+      <p class="note" style="margin:0 0 8px">Teste em Modo Demo, sem mudar o robô que está rodando. Mesma regra de entrada (cruzamento de médias a favor da tendência de 200), mesmo stop, alvo e risco de 1% por operação, com taxa e deslizamento. A varredura olha BTC, ETH, SOL, BNB e XRP a cada vela de 1h; só entra se houver sinal pela regra e volume acima da média de 20 velas, e escolhe a moeda mais bem classificada (força da tendência × volume relativo). Uma operação por vez. Saldo inicial de US$ 1.000 virtuais.</p>
+      <div class="scroll"><table><thead><tr><th>Versão</th><th>Período</th><th class="n">Ops</th><th class="n">Acerto</th><th class="n">Resultado líquido</th><th class="n">Taxas</th><th class="n">Maior queda</th></tr></thead><tbody id="tVarr"></tbody></table></div>
+    </div>
+
+    <div class="card sec">
       <h2>Comparação de alvos (BTC/USDT, velas de 1h)</h2>
       <p class="note" style="margin:0 0 8px">Mesmas regras de entrada, stop (1,5× ATR) e custos; muda só o alvo. Treino = primeiros 2/3 do último ano; Validação = último 1/3, mais recente. A demo continua rodando com alvo de 3× o risco.</p>
       <div class="scroll"><table><thead><tr><th>Alvo</th><th>Período</th><th class="n">Ops</th><th class="n">Acerto</th><th class="n">Resultado líquido</th><th class="n">Retorno</th><th class="n">Maior queda</th></tr></thead><tbody id="tAlvos"></tbody></table></div>
@@ -137,6 +143,6 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="admin.js?v=14"></script>
+<script type="module" src="admin.js?v=15"></script>
 </body>
 </html>

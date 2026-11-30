@@ -94,7 +94,13 @@ function render(d, clientes) {
   if (!document.activeElement?.closest?.(".formg")) preencherForm(cfg);
 
   const nomeE = (k) => ESTRATEGIAS[k]?.nome || (k === "momento_1m_antigo" ? "Versão antiga (1 minuto, alavancagem 10x)" : k);
-  $("tEst").innerHTML = (d.por_estrategia || []).map((e) => `<tr><td>${esc(nomeE(e.estrategia))}</td><td class="n">${e.operacoes}</td><td class="n">${pct(e.positivas / e.operacoes)}</td><td class="n ${cls(e.resultado)}">${sinal(e.resultado)}</td></tr>`).join("") || '<tr><td colspan="4" class="mut">Sem operações fechadas ainda.</td></tr>';
+  $("tEst").innerHTML = (d.por_estrategia || []).map((e) => `<tr><td>${esc(nomeE(e.estrategia))}${e.estrategia === d.config?.estrategia ? ' <span class="chip on">atual</span>' : e.estrategia === "momento_1m_antigo" ? ' <span class="chip">antiga</span>' : ""}</td><td class="n">${e.operacoes}</td><td class="n">${pct(e.positivas / e.operacoes)}</td><td class="n ${cls(e.resultado)}">${sinal(e.resultado)}</td></tr>`).join("") || '<tr><td colspan="4" class="mut">Sem operações fechadas ainda.</td></tr>';
+
+  const nomeV = { BTCUSDT: "Atual: só BTC", VARREDURA5: "Varredura 5 moedas (sinal + tendência + volume)", VARREDURA5_SEM_VOLUME: "Varredura 5 moedas sem filtro de volume" };
+  const perV = { completo: "Ano inteiro", treino: "Primeiros 2/3", teste: "Último 1/3 (mais recente)" };
+  $("tVarr").innerHTML = (d.varredura || []).map((b) => `<tr><td>${b.versao === "BTCUSDT" ? "<b>" + nomeV[b.versao] + '</b> <span class="chip on">rodando</span>' : esc(nomeV[b.versao] || b.versao)}</td>
+    <td>${perV[b.periodo] || b.periodo}<br><small class="mut">${new Date(b.inicio).toLocaleDateString("pt-BR")} a ${new Date(b.fim).toLocaleDateString("pt-BR")}</small></td>
+    <td class="n">${b.operacoes}</td><td class="n">${pct(b.assertividade)}</td><td class="n ${cls(b.resultado)}">${sinal(b.resultado)}</td><td class="n">${usd(b.taxas)}</td><td class="n">${pct(b.max_queda)}</td></tr>`).join("") || '<tr><td colspan="7" class="mut">Sem comparação ainda.</td></tr>';
 
   const perA = { treino: "Treino", teste: "Validação (recente)" };
   $("tAlvos").innerHTML = (d.alvos || []).map((b) => `<tr><td><b>${(+b.params.alvo_r).toLocaleString("pt-BR")}× o risco</b>${+b.params.alvo_r === 3 ? ' <span class="chip on">atual</span>' : ""}</td><td>${perA[b.periodo] || b.periodo}</td>

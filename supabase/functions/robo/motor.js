@@ -286,3 +286,62 @@ export function backtestRotacao(series, params = {}, { saldoInicial = 1000, cust
   if (op) fechar(ate - 1, series[op.par][ate - 1].c, "fim");
   return { estrategia: "rotacao_momento", params: p, ...metricas(ops, saldoInicial, saldo, maxDD), ops };
 }
+
+/* ---------------- Varredura de várias moedas (uma posição por vez) ---------------- */
+// A cada vela, se não houver operação aberta, roda a MESMA regra da estratégia em cada moeda.
+// Critérios para uma moeda entrar na disputa:
+//   1) existe sinal de entrada pela regra (no cruzamento de médias, o sinal já exige estar a favor da tendência de 200);
+//   2) volume da vela do sinal acima da média de volume das últimas "vol_media" velas (se filtro_volume ligado).
+// Classificação: força da tendência (distância do preço à média de 200, em ATRs, limitada a 10) × volume relativo.
+// Ganha a mais bem classificada. Sem candidata: "Sem entrada neste ciclo".
+// series: { PAR: velas[] } alinhadas (mesmas datas); velas com volume em "v".
+export function backtestVarredura(series, chave, params = {}, { saldoInicial = 1000, risco = 0.01, custos = CUSTOS_PADRAO, de = 0, ate, filtro_volume = true, vol_media = 20 } = {}) {
+  const est = ESTRATEGIAS[chave];
+  if (!est) throw new Error("Estratégia desconhecida: " + chave);
+  const p = { ...est.padrao, ...params };
+  const pares = Object.keys(series), n = series[pares[0]].length;
+  ate = ate ?? n;
+  const ind = {};
+  for (const par of pares) {
+    const v = series[par], c = v.map((x) => x.c);
+    ind[par] = { sinal: est.preparar(v, p), a: atr(v, 14), t: ema(c, p.tendencia || 200), vm: sma(v.map((x) => x.v || 0), vol_media) };
+  }
+  let saldo = saldoInicial, pico = saldoInicial, maxDD = 0, op = null, semEntrada = 0, ciclos = 0;
+  const ops = [];
+  for (let i = Math.max(de, 1); i < ate; i++) {
+    if (op) {
+      const v = series[op.par][i];
+      let saida = verificarSaida(op, v);
+      if (!saida && i - op.i + 1 >= p.max_velas) saida = { preco: v.c, motivo: "tempo" };
+      if (saida) {
+        const px = comSlippage(saida.preco, op.lado, false, custos);
+        const r = resultadoOperacao({ lado: op.lado, entrada: op.entrada, saida: px, nocional: op.nocional, custos });
+        saldo += r.liquido;
+        ops.push({ par: op.par, lado: op.lado, entrada: op.entrada, saida: px, nocional: op.nocional, liquido: r.liquido, taxas: r.taxas, motivo: saida.motivo, t0: op.t, t1: v.t, nota: op.nota });
+        op = null;
+        pico = Math.max(pico, saldo); maxDD = Math.max(maxDD, (pico - saldo) / pico);
+      }
+    }
+    if (op || i + 1 >= ate) continue;
+    ciclos++;
+    let melhor = null;
+    for (const par of pares) {
+      const k = ind[par], vela = series[par][i];
+      const s = k.sinal(i);
+      if (!s || !k.a[i] || k.t[i] == null) continue;
+      const volRel = k.vm[i] ? (vela.v || 0) / k.vm[i] : 0;
+      if (filtro_volume && !(volRel > 1)) continue;
+      const forca = Math.min(Math.abs(vela.c - k.t[i]) / k.a[i], 10);
+      const nota = forca * (filtro_volume ? volRel : 1);
+      if (!melhor || nota > melhor.nota) melhor = { par, s, nota };
+    }
+    if (!melhor) { semEntrada++; continue; }
+    const prox = series[melhor.par][i + 1];
+    const entrada = comSlippage(prox.o, melhor.s.lado, true, custos);
+    const plano = planejarEntrada({ lado: melhor.s.lado, preco: entrada, atrValor: ind[melhor.par].a[i], saldo, risco, stop_atr: p.stop_atr, alvo_r: p.alvo_r });
+    if (plano) op = { i: i + 1, t: prox.t, par: melhor.par, lado: melhor.s.lado, entrada, nota: melhor.nota, ...plano };
+  }
+  const porPar = {};
+  for (const o of ops) { porPar[o.par] = porPar[o.par] || { ops: 0, resultado: 0 }; porPar[o.par].ops++; porPar[o.par].resultado += o.liquido; }
+  return { estrategia: "varredura_" + chave, params: p, ...metricas(ops, saldoInicial, saldo, maxDD), ops, ciclos, sem_entrada: semEntrada, por_par: porPar };
+}
