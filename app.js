@@ -360,7 +360,7 @@ function renderRobo() {
     aberta: [t("op_aberta_t"), t("op_aberta_p")],
     finalizada: [t("op_final_t"), ult ? t("res_reg") + ": " + sinal(ult.resultado) : ""],
   }[e];
-  for (const card of [$("robo"), $("roboMini")]) {
+  for (const card of [$("robo")]) {
     card.dataset.e = e;
     card.querySelector(".rTit").textContent = T[0]; card.querySelector(".rSub").textContent = T[1];
   }
