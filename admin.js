@@ -1,6 +1,6 @@
 // AutomaDólar — painel administrativo (monitoramento e configuração; nunca edita saldos ou resultados)
-import { sb, $, esc, usd, sinal, cls, pct, dataHora, toast, confirmar } from "./config.js?v=17";
-import { ESTRATEGIAS } from "./supabase/functions/_compartilhado/motor.js?v=17";
+import { sb, $, esc, usd, sinal, cls, pct, dataHora, toast, confirmar } from "./config.js?v=18";
+import { ESTRATEGIAS } from "./supabase/functions/_compartilhado/motor.js?v=18";
 
 let iniciado = false, user = null, dados = null;
 const ROTULO = { media: "Média (velas)", rapida: "Média rápida", lenta: "Média lenta", tendencia: "Média de tendência", periodo: "Período",
@@ -99,6 +99,11 @@ function render(d, clientes) {
   const nomeV = { BTCUSDT: "Atual: só BTC", VARREDURA5: "Varredura 5 moedas (sinal + tendência + volume)", VARREDURA5_SEM_VOLUME: "Varredura 5 moedas sem filtro de volume" };
   const perV = { completo: "Ano inteiro", treino: "Primeiros 2/3", teste: "Último 1/3 (mais recente)" };
   $("tVarr").innerHTML = (d.varredura || []).map((b) => `<tr><td>${b.versao === "BTCUSDT" ? "<b>" + nomeV[b.versao] + '</b> <span class="chip on">rodando</span>' : esc(nomeV[b.versao] || b.versao)}</td>
+    <td>${perV[b.periodo] || b.periodo}<br><small class="mut">${new Date(b.inicio).toLocaleDateString("pt-BR")} a ${new Date(b.fim).toLocaleDateString("pt-BR")}</small></td>
+    <td class="n">${b.operacoes}</td><td class="n">${pct(b.assertividade)}</td><td class="n ${cls(b.resultado)}">${sinal(b.resultado)}</td><td class="n">${usd(b.taxas)}</td><td class="n">${pct(b.max_queda)}</td></tr>`).join("") || '<tr><td colspan="7" class="mut">Sem comparação ainda.</td></tr>';
+
+  const nomeC = { BTCUSDT: "Atual: só BTC", COMPRA5: "Compra confirmada (A + B)", COMPRA5_CONTINUACAO: "Só A: alta com continuação", COMPRA5_RECUPERACAO: "Só B: queda e recuperação" };
+  $("tCompra").innerHTML = (d.compra || []).map((b) => `<tr><td>${b.versao === "BTCUSDT" ? "<b>" + nomeC[b.versao] + '</b> <span class="chip on">rodando</span>' : esc(nomeC[b.versao] || b.versao)}</td>
     <td>${perV[b.periodo] || b.periodo}<br><small class="mut">${new Date(b.inicio).toLocaleDateString("pt-BR")} a ${new Date(b.fim).toLocaleDateString("pt-BR")}</small></td>
     <td class="n">${b.operacoes}</td><td class="n">${pct(b.assertividade)}</td><td class="n ${cls(b.resultado)}">${sinal(b.resultado)}</td><td class="n">${usd(b.taxas)}</td><td class="n">${pct(b.max_queda)}</td></tr>`).join("") || '<tr><td colspan="7" class="mut">Sem comparação ainda.</td></tr>';
 

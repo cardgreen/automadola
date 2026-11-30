@@ -133,9 +133,27 @@ async function processar(conta: any, cfg: any, m: Awaited<ReturnType<typeof merc
   if (conta.status !== "buscando" || conta.status_detalhe !== det) await status(conta.user_id, "buscando", det);
 }
 
+// Registra a análise de cada vela fechada uma única vez (tabela pública analises_ciclo), com a leitura das 5 moedas.
+async function registrarCiclo(cfg: any) {
+  const ms = MS[cfg.intervalo], agora = Date.now();
+  const vela = new Date(Math.floor(agora / ms) * ms - ms).toISOString(); // última vela que já fechou
+  const { data: ja } = await admin.from("analises_ciclo").select("id").eq("intervalo", cfg.intervalo).eq("vela", vela).maybeSingle();
+  if (ja) return;
+  const v: any = await varredura();
+  const btc = v.itens.find((x: any) => x.par === "BTCUSDT");
+  if (!btc || btc.status === "indisponivel" || btc.vela !== vela) return; // dados ainda não chegaram; tenta no próximo ciclo
+  const decisao = btc.lado ? "sinal" : "sem_sinal";
+  await admin.from("analises_ciclo").upsert({
+    intervalo: cfg.intervalo, vela, analisado_em: new Date().toISOString(), proxima: new Date(Date.parse(vela) + 2 * ms).toISOString(),
+    decisao, lado: btc.lado, detalhe: btc.motivo,
+    ativos: v.itens.map((x: any) => ({ par: x.par, habilitado: x.habilitado, status: x.status, lado: x.lado, leitura: x.leitura })),
+  }, { onConflict: "intervalo,vela", ignoreDuplicates: true });
+}
+
 async function ciclo(soUser?: string) {
   const cfg = await config();
   const est = ESTRATEGIAS[cfg.estrategia];
+  try { await registrarCiclo(cfg); } catch (e) { console.error("registrarCiclo", e); }
   let q = admin.from("contas").select("*");
   if (soUser) q = q.eq("user_id", soUser);
   const [{ data: contas }, { data: abertas }] = await Promise.all([q, admin.from("operacoes").select("user_id").eq("status", "aberta")]);
@@ -230,7 +248,16 @@ Deno.serve(async (req) => {
     const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
     const { data: u } = await admin.auth.getUser(token);
     if (!u?.user) return json({ erro: "Faça login" }, 401);
-    if (body.acao === "passo") return json({ processadas: await ciclo(u.user.id) });
+    if (body.acao === "passo") {
+      const processadas = await ciclo(u.user.id);
+      let scan: any = null;
+      try { scan = await varredura(); } catch (_) { scan = null; }
+      const cfg = await config();
+      const { data: aberta } = await admin.from("operacoes").select("numero,par,lado,stop,alvo,preco_entrada,aberta_em").eq("user_id", u.user.id).eq("status", "aberta").maybeSingle();
+      const ms = MS[cfg.intervalo], vela = scan?.itens?.[0]?.vela ? Date.parse(scan.itens[0].vela) : Math.floor(Date.now() / ms) * ms - ms;
+      return json({ processadas, analisado_em: new Date().toISOString(), proximo_fechamento: new Date(vela + 2 * ms).toISOString(),
+        vela_fechada_em: new Date(vela + ms).toISOString(), janela_entrada_min: ATRASO_MAX_ENTRADA / 60000, varredura: scan, aberta });
+    }
     return json({ erro: "ação desconhecida" }, 400);
   } catch (e) {
     return json({ erro: String((e as Error)?.message ?? e) }, 500);

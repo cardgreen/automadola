@@ -337,3 +337,12 @@ textarea{border-radius:12px;border:1px solid #2a352e;background:#0c110e;color:#f
 .app[data-v=inicio] .nav button[aria-current=page]{color:var(--ink)}
 .app[data-v=inicio] .nav button[aria-current=page]::after{box-shadow:none}
 .app[data-v=inicio] .logo svg{filter:none}
+
+/* ===== v18: bloco de análise no card dos agentes ===== */
+.ag-info{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#0f1012;display:grid;gap:6px;font-size:13px}
+.ag-info>div{display:flex;justify-content:space-between;gap:10px}
+.ag-info>div span{color:var(--mut);flex:none}
+.ag-info>div b{font-weight:600;text-align:right}
+.ag-info>div.dec{flex-direction:column;gap:2px}
+.ag-info>div.dec b{text-align:left;font-weight:600;line-height:1.35}
+.ag-info p{margin:0;font-size:12px;color:var(--mut)}

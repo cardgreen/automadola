@@ -137,6 +137,42 @@ export const ESTRATEGIAS = {
       };
     },
   },
+  // Só compra. Dois gatilhos, ambos exigem CONFIRMAÇÃO no fechamento da vela (nada de comprar no meio da queda):
+  //  A) Alta com continuação: tendência de alta (média 50 acima da 200 e preço acima da 200), recuo recente até a
+  //     média de 20 e vela de confirmação fechando acima da máxima anterior e acima da média de 20.
+  //  B) Queda seguida de recuperação: RSI esteve abaixo de 30 nas últimas 10 velas (queda forte) e agora o preço
+  //     fecha de volta acima da média de 20 e acima da máxima anterior, com RSI ainda abaixo de 60 (sem comprar esticado).
+  // A nota (para escolher entre moedas) = força da vela de confirmação em ATRs × volume relativo (vs média de 20).
+  compra_confirmada: {
+    nome: "Compra confirmada (continuação ou recuperação)",
+    descricao: "Só compra: alta que continua depois de um recuo, ou queda forte seguida de recuperação confirmada.",
+    padrao: { setup: "ambos", rapida: 20, media: 50, tendencia: 200, rsi_n: 14, rsi_baixo: 30, recuo: 5, janela_queda: 10, stop_atr: 1.5, alvo_r: 3, max_velas: 48 },
+    preparar(velas, p) {
+      const c = velas.map((v) => v.c), e20 = ema(c, p.rapida), e50 = ema(c, p.media), e200 = ema(c, p.tendencia);
+      const r = rsi(c, p.rsi_n), a = atr(velas, 14), vm = sma(velas.map((v) => v.v || 0), 20);
+      return (i) => {
+        if (i < Math.max(p.recuo, p.janela_queda) + 1 || e200[i] == null || e50[i] == null || a[i] == null || r[i] == null) return null;
+        const v = velas[i], ant = velas[i - 1];
+        const confirma = v.c > ant.h && v.c > v.o && v.c > e20[i];
+        if (!confirma) return null;
+        const volRel = vm[i] ? (v.v || 0) / vm[i] : 1;
+        const forca = (v.c - v.o) / a[i];
+        const nota = Math.max(forca, 0) * Math.max(volRel, 0.1);
+        if (p.setup !== "recuperacao" && e50[i] > e200[i] && v.c > e200[i]) {
+          let tocou = false;
+          for (let j = i - p.recuo; j < i; j++) if (e20[j] != null && velas[j].l <= e20[j]) tocou = true;
+          if (tocou) return { lado: "compra", setup: "continuacao", nota, motivo: "Alta com continuação confirmada após recuo à média de 20" };
+        }
+        if (p.setup !== "continuacao") {
+          let caiu = false;
+          for (let j = i - p.janela_queda; j < i; j++) if (r[j] != null && r[j] < p.rsi_baixo) caiu = true;
+          const cruzou = c[i - 1] <= e20[i - 1] && c[i] > e20[i];
+          if (caiu && cruzou && r[i] < 60) return { lado: "compra", setup: "recuperacao", nota, motivo: "Queda forte seguida de recuperação confirmada" };
+        }
+        return null;
+      };
+    },
+  },
 };
 
 /* ---------------- Gestão de risco ---------------- */
@@ -317,7 +353,7 @@ export function backtestVarredura(series, chave, params = {}, { saldoInicial = 1
         const px = comSlippage(saida.preco, op.lado, false, custos);
         const r = resultadoOperacao({ lado: op.lado, entrada: op.entrada, saida: px, nocional: op.nocional, custos });
         saldo += r.liquido;
-        ops.push({ par: op.par, lado: op.lado, entrada: op.entrada, saida: px, nocional: op.nocional, liquido: r.liquido, taxas: r.taxas, motivo: saida.motivo, t0: op.t, t1: v.t, nota: op.nota });
+        ops.push({ par: op.par, lado: op.lado, entrada: op.entrada, saida: px, nocional: op.nocional, liquido: r.liquido, taxas: r.taxas, motivo: saida.motivo, t0: op.t, t1: v.t, nota: op.nota, setup: op.setup, stop: op.stop, alvo: op.alvo });
         op = null;
         pico = Math.max(pico, saldo); maxDD = Math.max(maxDD, (pico - saldo) / pico);
       }
@@ -332,16 +368,20 @@ export function backtestVarredura(series, chave, params = {}, { saldoInicial = 1
       const volRel = k.vm[i] ? (vela.v || 0) / k.vm[i] : 0;
       if (filtro_volume && !(volRel > 1)) continue;
       const forca = Math.min(Math.abs(vela.c - k.t[i]) / k.a[i], 10);
-      const nota = forca * (filtro_volume ? volRel : 1);
+      const nota = s.nota != null ? s.nota : forca * (filtro_volume ? volRel : 1);
       if (!melhor || nota > melhor.nota) melhor = { par, s, nota };
     }
     if (!melhor) { semEntrada++; continue; }
     const prox = series[melhor.par][i + 1];
     const entrada = comSlippage(prox.o, melhor.s.lado, true, custos);
     const plano = planejarEntrada({ lado: melhor.s.lado, preco: entrada, atrValor: ind[melhor.par].a[i], saldo, risco, stop_atr: p.stop_atr, alvo_r: p.alvo_r });
-    if (plano) op = { i: i + 1, t: prox.t, par: melhor.par, lado: melhor.s.lado, entrada, nota: melhor.nota, ...plano };
+    if (plano) op = { i: i + 1, t: prox.t, par: melhor.par, lado: melhor.s.lado, setup: melhor.s.setup, entrada, nota: melhor.nota, ...plano };
   }
   const porPar = {};
-  for (const o of ops) { porPar[o.par] = porPar[o.par] || { ops: 0, resultado: 0 }; porPar[o.par].ops++; porPar[o.par].resultado += o.liquido; }
-  return { estrategia: "varredura_" + chave, params: p, ...metricas(ops, saldoInicial, saldo, maxDD), ops, ciclos, sem_entrada: semEntrada, por_par: porPar };
+  const porSetup = {};
+  for (const o of ops) {
+    porPar[o.par] = porPar[o.par] || { ops: 0, resultado: 0 }; porPar[o.par].ops++; porPar[o.par].resultado += o.liquido;
+    if (o.setup) { porSetup[o.setup] = porSetup[o.setup] || { ops: 0, resultado: 0 }; porSetup[o.setup].ops++; porSetup[o.setup].resultado += o.liquido; }
+  }
+  return { estrategia: "varredura_" + chave, params: p, ...metricas(ops, saldoInicial, saldo, maxDD), ops, ciclos, sem_entrada: semEntrada, por_par: porPar, por_setup: porSetup };
 }

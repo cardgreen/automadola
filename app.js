@@ -1,10 +1,11 @@
 // AutomaDólar — apresentação + app do cliente (ambiente demonstrativo)
-import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=17";
-import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=17";
-import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=17";
-import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=17";
+import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=18";
+import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=18";
+import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=18";
+import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=18";
 
 let iniciado = false, user = null, conta = null, cfg = null, ops = [], fechadas = [], fechs = [], tickets = [];
+let ciclo = null, primeira = null;
 let canal = null, rtOk = false, loop = null, periodo = 7, vistos = null, telaLogin = false;
 let termLanding = null, termApp = null, landingPronta = false, varLanding = null, varApp = null, filtroEst = "atual";
 const antiga = (o) => !o.estrategia || o.estrategia === "momento_1m_antigo";
@@ -153,13 +154,15 @@ function entrar(session) {
 /* ================= DADOS ================= */
 async function carregar() {
   if (!user) return;
-  const [c, o, h, f, e] = await Promise.all([
+  const [c, o, h, f, e, ac] = await Promise.all([
     sb.from("contas").select("*").maybeSingle(),
     sb.from("operacoes").select("*").order("id", { ascending: false }).limit(150),
     sb.from("operacoes").select("fechada_em,resultado,taxas,estrategia").eq("status", "fechada").order("fechada_em", { ascending: true }).limit(5000),
     sb.from("fechamentos_diarios").select("*").order("dia", { ascending: false }).limit(60),
     sb.from("estrategia_config").select("estrategia,intervalo,risco,pausado,motivo_pausa,meta_diaria").eq("id", 1).maybeSingle(),
+    sb.from("analises_ciclo").select("*").order("vela", { ascending: false }).limit(1).maybeSingle(),
   ]);
+  if (ac.data) ciclo = ac.data;
   if (c.data) conta = c.data;
   if (o.data) ops = o.data;
   if (h.data) fechadas = h.data;
@@ -172,6 +175,7 @@ function assinar() {
     .on("postgres_changes", { event: "*", schema: "public", table: "contas", filter: "user_id=eq." + user.id }, carregar)
     .on("postgres_changes", { event: "*", schema: "public", table: "operacoes", filter: "user_id=eq." + user.id }, carregar)
     .on("postgres_changes", { event: "*", schema: "public", table: "estrategia_config" }, carregar)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "analises_ciclo" }, carregar)
     .on("postgres_changes", { event: "*", schema: "public", table: "tickets", filter: "user_id=eq." + user.id }, carregarTickets)
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "ticket_mensagens" }, carregarTickets)
     .subscribe((st) => { rtOk = st === "SUBSCRIBED"; renderConexao(); });
@@ -237,7 +241,9 @@ $("fValor").addEventListener("submit", async (e) => {
   conta.valor_entrada = data ?? v; conta.robo_ligado = true; conta.status = "buscando";
   fecharValor();
   toast(t("ag_iniciados"));
-  await sb.functions.invoke("robo", { body: { acao: "passo" } }).catch(() => {});
+  primeira = { carregando: true, em: new Date().toISOString() }; render();
+  const { data: passo } = await sb.functions.invoke("robo", { body: { acao: "passo" } }).catch(() => ({ data: null }));
+  primeira = passo && passo.analisado_em ? passo : { erro: true, em: new Date().toISOString() };
   carregar();
 });
 $("sw").addEventListener("click", alternarRobo);
@@ -428,6 +434,54 @@ function renderRobo() {
   $("bRobo").disabled = !!cfg?.pausado && !on;
 }
 
+// Bloco "Última análise / Decisão do ciclo / Próxima verificação" do card dos agentes.
+const hm = (iso) => new Date(iso).toLocaleTimeString(LOCALE[idioma()], { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+const sigla = (par) => par.replace("USDT", "");
+function renderAnalise() {
+  const on = conta?.robo_ligado;
+  $("agInfo").hidden = !on;
+  if (!on) return;
+  const ms = (cfg?.intervalo === "15m" ? 15 : 60) * 60000, agora = Date.now();
+  const proxFech = Math.floor(agora / ms) * ms + ms;
+  $("aiProx").textContent = hm(proxFech) + " · " + t("ai_aguarda_candle");
+  const aberta = ops.find((o) => o.status === "aberta");
+  // 1) logo depois de iniciar: primeira varredura
+  const usarPrimeira = primeira && (!ciclo || Date.parse(primeira.em || primeira.analisado_em) >= Date.parse(ciclo.analisado_em));
+  if (usarPrimeira) {
+    if (primeira.carregando) { $("aiHora").textContent = hm(primeira.em); $("aiDec").textContent = t("ai_varrendo"); $("aiAtivos").textContent = ""; return; }
+    if (primeira.erro || !primeira.varredura) { $("aiHora").textContent = hm(primeira.em); $("aiDec").textContent = t("dec_indisp"); $("aiAtivos").textContent = ""; return; }
+    const itens = primeira.varredura.itens || [];
+    $("aiHora").textContent = hm(primeira.analisado_em);
+    $("aiAtivos").textContent = t("ai_ativos") + ": " + itens.map((x) => sigla(x.par) + (x.status === "indisponivel" ? " (" + t("st_indisp").toLowerCase() + ")" : "")).join(", ");
+    const btc = itens.find((x) => x.par === "BTCUSDT");
+    const obs = itens.filter((x) => !x.habilitado && x.lado).map((x) => sigla(x.par));
+    let d;
+    if (primeira.aberta && Date.parse(primeira.aberta.aberta_em) >= Date.parse(primeira.analisado_em) - 120000)
+      d = t("dec_entrou").replace("{l}", primeira.aberta.lado === "compra" ? t("compra") : t("venda")).replace("{p}", primeira.aberta.par.replace("USDT", "/USDT")).replace("{s}", "US$ " + preco(primeira.aberta.stop)).replace("{a}", "US$ " + preco(primeira.aberta.alvo));
+    else if (!btc || btc.status === "indisponivel") d = t("dec_indisp");
+    else if (btc.lado) d = t("dec_passou").replace("{h}", hm(primeira.vela_fechada_em));
+    else d = t("dec_nenhuma");
+    if (obs.length) d += " " + t("dec_obs").replace("{m}", obs.join(", "));
+    $("aiDec").textContent = d;
+    return;
+  }
+  // 2) ciclos normais: última vela analisada pelo servidor
+  if (!ciclo) { $("aiHora").textContent = "—"; $("aiDec").textContent = t("ai_aguardando"); $("aiAtivos").textContent = ""; return; }
+  const esperada = Math.floor(agora / ms) * ms - ms;
+  const atrasado = Date.parse(ciclo.vela) < esperada && agora - (esperada + ms) > 3 * 60000;
+  $("aiHora").textContent = hm(ciclo.analisado_em);
+  $("aiAtivos").textContent = t("ai_ativos") + ": " + (ciclo.ativos || []).map((x) => sigla(x.par)).join(", ");
+  let d;
+  if (atrasado) d = t("dec_indisp");
+  else if (ciclo.decisao === "sinal") {
+    const lado = ciclo.lado === "compra" ? t("compra") : t("venda");
+    d = aberta && aberta.vela_sinal && Date.parse(aberta.vela_sinal) === Date.parse(ciclo.vela) ? t("dec_sinal_entrou").replace("{l}", lado) : t("dec_sinal_sem").replace("{l}", lado);
+  } else d = t("dec_nenhuma");
+  const obs = (ciclo.ativos || []).filter((x) => !x.habilitado && x.lado).map((x) => sigla(x.par));
+  if (obs.length) d += " " + t("dec_obs").replace("{m}", obs.join(", "));
+  $("aiDec").textContent = d;
+}
+
 function renderOperacao() {
   const a = ops.find((o) => o.status === "aberta");
   $("opLine").hidden = !a;
@@ -490,7 +544,7 @@ new ResizeObserver(() => desenharGrafico()).observe($("graf"));
 function render() {
   if (!conta) return;
   aplicar($("app"));
-  renderConexao(); renderRobo(); renderOperacao();
+  renderConexao(); renderRobo(); renderOperacao(); renderAnalise();
   const acum = +conta.saldo - +conta.capital, p = +conta.capital ? acum / +conta.capital : 0;
   $("sSaldo").textContent = usd(conta.saldo);
   $("sAcum").textContent = sinal(acum); $("sAcum").className = "v " + cls(acum);
@@ -500,7 +554,7 @@ function render() {
   const opsAtual = ops.filter((o) => !antiga(o)), opsF = doFiltro(ops), fechF = doFiltro(fechadas);
   $("avisoAntiga").hidden = filtroEst !== "antiga";
   $("cnt0").innerHTML = contador(fechadas.filter((o) => !antiga(o))); $("cnt1").innerHTML = contador(fechF);
-  $("tUlt").innerHTML = opsAtual.length ? opsAtual.slice(0, 10).map((o) => linhaHist(o, true)).join("") : `<tr><td colspan="3" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
+  $("tUlt").innerHTML = opsAtual.length ? opsAtual.slice(0, 10).map((o) => linhaHist(o, true)).join("") : `<tr><td colspan="3" class="vazio-l">${esc(conta.robo_ligado ? t("nenhuma_aberta") : t("nenhuma_op_parado"))}</td></tr>`;
   $("tHist").innerHTML = opsF.length ? opsF.map((o) => linhaHist(o, false)).join("") : `<tr><td colspan="4" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
   vistos = new Set(ops.map((o) => o.id));
 

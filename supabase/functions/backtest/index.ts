@@ -37,6 +37,7 @@ Deno.serve(async (req) => {
   if (!cfg || req.headers.get("x-cron-secret") !== cfg.valor) return json({ erro: "não autorizado" }, 401);
   const corpo = await req.json();
   if (corpo.acao === "varredura") return json(await varredura(corpo.pares ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]));
+  if (corpo.acao === "compra_confirmada") return json(await varredura(["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"], "compra_confirmada"));
   if (corpo.acao === "rotacao") return json(await rotacao(corpo.pares ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]));
   const { intervalo, estrategia, par = "BTCUSDT", fixo } = corpo;
   if (!ESTRATEGIAS[estrategia] || !GRADES[estrategia]) return json({ erro: "estratégia desconhecida" }, 400);
@@ -106,7 +107,7 @@ const resumo = (m: any) => ({ ops: m.operacoes, acerto: +(m.assertividade * 100)
 
 // Varredura de 5 moedas x estratégia atual só no BTC: mesmo período, mesma regra, mesmo risco, mesmos custos.
 // Nada é escolhido aqui: usa os parâmetros que já estão rodando na demo. Treino = 2/3 iniciais, validação = 1/3 final.
-async function varredura(pares: string[]) {
+async function varredura(pares: string[], experimento = "varredura") {
   const { data: cfg } = await admin.from("estrategia_config").select("*").eq("id", 1).single();
   const bruto: Record<string, any[]> = {};
   for (const p of pares) { if (!/^[A-Z]{3,10}USDT$/.test(p)) throw new Error("par inválido"); bruto[p] = await carregar(cfg.intervalo, p); }
@@ -114,7 +115,14 @@ async function varredura(pares: string[]) {
   const n = series[pares[0]].length, corte = Math.floor(n * 2 / 3), risco = Number(cfg.risco);
   const iso = (i: number) => new Date(series[pares[0]][Math.min(i, n - 1)].t).toISOString();
   const periodos: [string, number, number][] = [["treino", 0, corte], ["teste", corte, n], ["completo", 0, n]];
-  const versoes: Record<string, (de: number, ate: number) => any> = {
+  // Nova lógica (só compra): mesmas regras de saída da estratégia atual (stop 1,5 ATR, alvo 3x o risco, até 48 velas).
+  const saidas = { stop_atr: cfg.params.stop_atr, alvo_r: cfg.params.alvo_r, max_velas: cfg.params.max_velas };
+  const versoes: Record<string, (de: number, ate: number) => any> = experimento === "compra_confirmada" ? {
+    BTCUSDT: (de, ate) => backtest(series.BTCUSDT, cfg.estrategia, cfg.params, { risco, de, ate }),
+    COMPRA5: (de, ate) => backtestVarredura(series, "compra_confirmada", { ...saidas, setup: "ambos" }, { risco, de, ate, filtro_volume: false }),
+    COMPRA5_CONTINUACAO: (de, ate) => backtestVarredura(series, "compra_confirmada", { ...saidas, setup: "continuacao" }, { risco, de, ate, filtro_volume: false }),
+    COMPRA5_RECUPERACAO: (de, ate) => backtestVarredura(series, "compra_confirmada", { ...saidas, setup: "recuperacao" }, { risco, de, ate, filtro_volume: false }),
+  } : {
     BTCUSDT: (de, ate) => backtest(series.BTCUSDT, cfg.estrategia, cfg.params, { risco, de, ate }),
     VARREDURA5: (de, ate) => backtestVarredura(series, cfg.estrategia, cfg.params, { risco, de, ate, filtro_volume: true }),
     VARREDURA5_SEM_VOLUME: (de, ate) => backtestVarredura(series, cfg.estrategia, cfg.params, { risco, de, ate, filtro_volume: false }),
@@ -128,11 +136,11 @@ async function varredura(pares: string[]) {
       linhas.push({ par: nome, intervalo: cfg.intervalo, estrategia: cfg.estrategia, params: { ...m.params, risco }, periodo: per, inicio: iso(de), fim: iso(ate - 1),
         operacoes: m.operacoes, positivas: m.positivas, negativas: m.negativas, assertividade: m.assertividade, resultado: m.resultado, retorno: m.retorno,
         fator_lucro: Number.isFinite(m.fator_lucro) ? m.fator_lucro : null, taxas: m.taxas, max_queda: m.max_queda, selecionada: false,
-        referencia_buy_hold: bhBTC(de, ate), experimento: "varredura" });
-      saida[nome][per] = { ...resumo(m), taxas: +m.taxas.toFixed(2), ...(m.por_par ? { por_par: Object.fromEntries(Object.entries(m.por_par).map(([k, v]: any) => [k, { ops: v.ops, res: +v.resultado.toFixed(2) }])), ciclos: m.ciclos, sem_entrada: m.sem_entrada } : {}) };
+        referencia_buy_hold: bhBTC(de, ate), experimento });
+      saida[nome][per] = { ...resumo(m), taxas: +m.taxas.toFixed(2), ...(m.por_par ? { por_par: Object.fromEntries(Object.entries(m.por_par).map(([k, v]: any) => [k, { ops: v.ops, res: +v.resultado.toFixed(2) }])), ciclos: m.ciclos, sem_entrada: m.sem_entrada, por_setup: Object.fromEntries(Object.entries(m.por_setup || {}).map(([k, v]: any) => [k, { ops: v.ops, res: +v.resultado.toFixed(2) }])) } : {}) };
     }
   }
-  await admin.from("backtests").delete().eq("experimento", "varredura");
+  await admin.from("backtests").delete().eq("experimento", experimento);
   const { error } = await admin.from("backtests").insert(linhas);
   if (error) throw error;
   return { velas: n, inicio: iso(0), corte: iso(corte), fim: iso(n - 1), estrategia: cfg.estrategia, params: cfg.params, risco, resultados: saida };
