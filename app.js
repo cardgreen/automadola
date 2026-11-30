@@ -1,8 +1,8 @@
 // AutomaDólar — apresentação + app do cliente (ambiente demonstrativo)
-import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=12";
-import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=12";
-import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=12";
-import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=12";
+import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=14";
+import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=14";
+import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=14";
+import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=14";
 
 let iniciado = false, user = null, conta = null, cfg = null, ops = [], fechadas = [], fechs = [], tickets = [];
 let canal = null, rtOk = false, loop = null, periodo = 7, vistos = null, telaLogin = false;
@@ -158,7 +158,7 @@ async function carregar() {
     sb.from("operacoes").select("*").order("id", { ascending: false }).limit(150),
     sb.from("operacoes").select("fechada_em,resultado,taxas,estrategia").eq("status", "fechada").order("fechada_em", { ascending: true }).limit(5000),
     sb.from("fechamentos_diarios").select("*").order("dia", { ascending: false }).limit(60),
-    sb.from("estrategia_config").select("estrategia,intervalo,risco,pausado,motivo_pausa").eq("id", 1).maybeSingle(),
+    sb.from("estrategia_config").select("estrategia,intervalo,risco,pausado,motivo_pausa,meta_diaria").eq("id", 1).maybeSingle(),
   ]);
   if (c.data) conta = c.data;
   if (o.data) ops = o.data;
@@ -327,15 +327,31 @@ const contador = (lista) => {
 };
 const hora = (d) => new Date(d).toLocaleTimeString(LOCALE[idioma()], { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
+// Meta diária da demo: resultado líquido das operações fechadas hoje (horário de Brasília) contra uma fração do saldo do início do dia.
+function metaHoje() {
+  const ini = inicioHojeBR();
+  const lucro = fechadas.filter((o) => new Date(o.fechada_em) >= ini).reduce((s, o) => s + +o.resultado, 0);
+  const frac = +(cfg?.meta_diaria || 0), base = +(conta?.saldo || 0) - lucro;
+  return { lucro, alvo: base * frac, batida: frac > 0 && base > 0 && lucro >= base * frac };
+}
 function renderConexao() {
   if (!conta) return;
   const binOk = Date.now() - (cotacoes.btcusdt?.t || 0) < 15000;
-  const pausa = cfg?.pausado, on = conta.robo_ligado;
-  let c = "off", ti = t("desligado"), s = binOk ? t("cot_ao_vivo") : t("conectando_bin");
-  if (pausa) { c = "parcial"; ti = t("pausados"); s = t("pausa_adm"); }
-  else if (on && binOk && rtOk) { c = "ok"; ti = t("conectado"); s = t("operando_auto"); }
-  else if (on) { c = "parcial"; ti = t("reconectando"); s = t("segue_servidor"); }
-  $("conn").dataset.c = c; $("cTit").textContent = ti; $("cSub").textContent = s;
+  const pausa = cfg?.pausado, on = conta.robo_ligado, e = etapa();
+  const ult = ops.find((o) => o.status === "fechada"), a = ops.find((o) => o.status === "aberta");
+  const proxima = idioma() === "pt" && conta.status === "buscando" && /Próxima verificação/.test(conta.status_detalhe || "") ? conta.status_detalhe.replace("Analisando o mercado. ", "") : t("operando_auto");
+  const TXT = {
+    desligado: [t("f_desligado"), t("f_desligado_p")],
+    pausado: [t("pausados"), cfg?.motivo_pausa || t("pausa_adm")],
+    analisando: [t("f_analisando"), proxima],
+    aberta: [t("f_aberta"), a ? (a.lado === "compra" ? t("compra") : t("venda")) + " · " + (a.par || "BTCUSDT").replace("USDT", "/USDT") : ""],
+    finalizada: [t("f_finalizada"), ult ? t("res_reg") + ": " + sinal(ult.resultado) : ""],
+    meta: [t("f_meta"), t("f_meta_p")],
+  }[e];
+  let c = on ? "ok" : "off";
+  if (pausa || e === "meta") c = "parcial";
+  else if (on && !(binOk && rtOk)) { c = "parcial"; TXT[1] = t("reconectando") + " " + t("segue_servidor"); }
+  $("conn").dataset.c = c; $("conn").dataset.e = e; $("cTit").textContent = TXT[0]; $("cSub").textContent = TXT[1];
   $("sw").setAttribute("aria-checked", on ? "true" : "false");
   $("sw").disabled = !!pausa && !on;
   $("pBin").textContent = binOk ? "✓" : "…";
@@ -347,6 +363,7 @@ function etapa() {
   if (!conta?.robo_ligado) return "desligado";
   const ult = ops.find((o) => o.status === "fechada");
   if (ult && Date.now() - Date.parse(ult.fechada_em) < 3 * 60000) return "finalizada";
+  if (metaHoje().batida) return "meta";
   return "analisando";
 }
 function renderRobo() {
@@ -359,6 +376,7 @@ function renderRobo() {
     analisando: [t("robo_op_t"), detServidor],
     aberta: [t("op_aberta_t"), t("op_aberta_p")],
     finalizada: [t("op_final_t"), ult ? t("res_reg") + ": " + sinal(ult.resultado) : ""],
+    meta: [t("f_meta"), t("f_meta_p")],
   }[e];
   for (const card of [$("robo")]) {
     card.dataset.e = e;
@@ -388,7 +406,7 @@ function linhaHist(o, curta) {
   const res = o.status === "aberta" ? `<td class="n">${esc(t("em_aberto"))}</td>` : '<td class="n ' + cls(o.resultado) + '">' + sinal(o.resultado) + "</td>";
   const dir = (o.lado === "compra" ? t("compra") : t("venda")) + (curta ? "" : " #" + num(o.numero));
   const quando = o.status === "aberta" ? o.aberta_em : o.fechada_em;
-  if (curta) return '<tr class="' + (o.status === "aberta" ? "aberta" : "") + nova + '"><td>' + hora(quando) + "</td><td>" + dir + "</td>" + res + "</tr>";
+  if (curta) return '<tr class="' + (o.status === "aberta" ? "aberta" : "") + nova + '"><td>' + hora(quando) + "</td><td><b>" + esc((o.par || "BTCUSDT").replace("USDT", "/USDT")) + '</b><br><small class="mut">' + dir + "</small></td>" + res + "</tr>";
   return '<tr class="' + (o.status === "aberta" ? "aberta" : "") + nova + '"><td>' + dataHora(quando) +
     "</td><td>" + dir + '<br><small class="mut">' + esc(o.status === "aberta" ? t("em_andamento") : (o.motivo_saida || "")) + '</small></td><td class="n">' + preco(o.preco_entrada) + "</td>" + res + "</tr>";
 }
@@ -445,7 +463,7 @@ function render() {
   const opsAtual = ops.filter((o) => !antiga(o)), opsF = doFiltro(ops), fechF = doFiltro(fechadas);
   $("avisoAntiga").hidden = filtroEst !== "antiga";
   $("cnt0").innerHTML = contador(fechadas.filter((o) => !antiga(o))); $("cnt1").innerHTML = contador(fechF);
-  $("tUlt").innerHTML = opsAtual.length ? opsAtual.slice(0, 4).map((o) => linhaHist(o, true)).join("") : `<tr><td colspan="3" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
+  $("tUlt").innerHTML = opsAtual.length ? opsAtual.slice(0, 10).map((o) => linhaHist(o, true)).join("") : `<tr><td colspan="3" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
   $("tHist").innerHTML = opsF.length ? opsF.map((o) => linhaHist(o, false)).join("") : `<tr><td colspan="4" class="vazio-l">${esc(t("nenhuma_op"))}</td></tr>`;
   vistos = new Set(ops.map((o) => o.id));
 
@@ -464,6 +482,7 @@ function render() {
     "<small>" + f.operacoes + " · " + f.positivas + "/" + f.negativas + " · " + usd(f.saldo_final) + "</small></span>" +
     '<span class="' + cls(f.resultado) + '">' + sinal(f.resultado) + "</span></li>").join("") : `<li class="empty">${esc(t("fech_vazio"))}</li>`;
 
+  avisoMeta();
   varApp?.redesenhar();
   $("pNome").textContent = conta.nome || "Cliente";
   if (cfg) {
@@ -471,6 +490,18 @@ function render() {
     $("pRisco").textContent = pct(cfg.risco);
   }
 }
+// Aviso de meta batida: uma vez por dia, por conta, neste aparelho.
+function avisoMeta() {
+  const m = metaHoje();
+  if (!m.batida || !user) return;
+  const chave = "am_meta_" + user.id, hoje = inicioHojeBR().toISOString().slice(0, 10);
+  let visto = null; try { visto = localStorage.getItem(chave); } catch (_) {}
+  if (visto === hoje || !$("dlgMeta").hidden) return;
+  $("metaV").textContent = usd(m.lucro);
+  $("dlgMeta").hidden = false; $("metaFechar").focus();
+  $("metaFechar").onclick = () => { $("dlgMeta").hidden = true; try { localStorage.setItem(chave, hoje); } catch (_) {} };
+}
+
 function aoTrocarIdioma() {
   varApp?.redesenhar(); varLanding?.redesenhar();
   if (chat.length === 1) chat[0].txt = t("assistente_ola");

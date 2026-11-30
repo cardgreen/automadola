@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='8' fill='%23050706'/%3E%3Crect x='6' y='19' width='5' height='9' rx='1' fill='%2322c55e'/%3E%3Crect x='14' y='14' width='5' height='14' rx='1' fill='%2322c55e'/%3E%3Crect x='22' y='9' width='5' height='19' rx='1' fill='%2322c55e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -130,11 +130,6 @@
   <main class="body">
     <!-- INÍCIO -->
     <section class="view cur" id="v-inicio">
-      <div class="card conn" id="conn" data-c="off">
-        <span class="dot" aria-hidden="true"></span>
-        <div class="conn-txt"><b id="cTit">—</b><span id="cSub">—</span></div>
-        <button class="switch" id="sw" role="switch" aria-checked="false" aria-label="Ligar ou desligar o robô"></button>
-      </div>
       <div class="pair">
         <div class="card stat">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 6a3 3 0 0 1 3-3h10a2 2 0 0 1 2 2v1h-12a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zm13 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>
@@ -146,30 +141,14 @@
           <span class="chipv" id="sPct">0,0%</span>
         </div>
       </div>
-      <div class="card robo-card" id="robo" data-e="desligado">
-        <div class="robo-top">
-          <svg class="robo-ico grande" viewBox="0 0 54 54" aria-hidden="true"><line x1="27" y1="10" x2="27" y2="4" stroke="#3a4a40" stroke-width="2.5" stroke-linecap="round"/><circle class="luz" cx="27" cy="4" r="3"/><rect x="6" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="43" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="10" y="10" width="34" height="34" rx="11" fill="#0d1510" stroke="#22c55e" stroke-width="2.2"/><g class="olhos"><circle class="olho" cx="21" cy="25" r="3.6"/><circle class="olho" cx="33" cy="25" r="3.6"/></g><path d="M21 34 Q27 38 33 34" stroke="#22c55e" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
-          <div class="robo-txt"><b class="rTit">—</b><span class="rSub">—</span></div>
-          <svg class="pulse-ico" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12h7l3-8 5 16 3-8h10"/></svg>
-        </div>
-        <div class="prog" aria-label="Etapa atual do robô">
-          <span class="barra" id="pBarra"></span>
-          <div class="passo" id="p0"><span data-i18n="analisando">ANALISANDO</span><i></i></div>
-          <div class="passo" id="p1"><span data-i18n="op_aberta">OPERAÇÃO ABERTA</span><i></i></div>
-          <div class="passo" id="p2"><span data-i18n="op_final">OPERAÇÃO FINALIZADA</span><i></i></div>
-        </div>
-        <div class="opline" id="opLine" hidden><span id="oTxt"></span><b id="oParc"></b></div>
-        <button class="bt g full" id="bRobo">—</button>
+      <div class="card faixa" id="conn" data-c="off" data-e="desligado">
+        <svg class="robo-ico" viewBox="0 0 54 54" aria-hidden="true"><line x1="27" y1="10" x2="27" y2="4" stroke="#3a4a40" stroke-width="2.5" stroke-linecap="round"/><circle class="luz" cx="27" cy="4" r="3"/><rect x="6" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="43" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="10" y="10" width="34" height="34" rx="11" fill="#0d1510" stroke="#22c55e" stroke-width="2.2"/><g class="olhos"><circle class="olho" cx="21" cy="25" r="3.6"/><circle class="olho" cx="33" cy="25" r="3.6"/></g><path d="M21 34 Q27 38 33 34" stroke="#22c55e" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+        <div class="conn-txt"><b id="cTit">—</b><span id="cSub">—</span></div>
+        <button class="switch" id="sw" role="switch" aria-checked="false" aria-label="Ligar ou pausar o robô"></button>
       </div>
       <div class="card">
-        <div class="h"><b><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg><span data-i18n="evolucao">Evolução do resultado</span></b>
-          <div class="seg" role="group" aria-label="Período"><button data-per="7" aria-pressed="true" data-i18n="d7">7 dias</button><button data-per="30" aria-pressed="false" data-i18n="d30">30 dias</button><button data-per="0" aria-pressed="false" data-i18n="tudo">Tudo</button></div>
-        </div>
-        <div class="fig"><svg id="graf" aria-label="Evolução do resultado simulado"></svg><div class="vazio" id="grafVazio" hidden data-i18n="graf_vazio"></div></div>
-      </div>
-      <div class="card">
-        <div class="h"><b data-i18n="ultimas">Últimas operações</b><span class="cnt" id="cnt0">0/0</span></div>
-        <table class="tab"><thead><tr><th data-i18n="hora">Hora</th><th data-i18n="direcao">Direção</th><th class="n" data-i18n="resultado">Resultado</th></tr></thead><tbody id="tUlt"></tbody></table>
+        <div class="h"><b data-i18n="hist_robo">Histórico do robô</b><span class="cnt" id="cnt0">0/0</span></div>
+        <table class="tab"><thead><tr><th data-i18n="hora">Hora</th><th data-i18n="ativo_c">Ativo</th><th class="n" data-i18n="resultado">Resultado</th></tr></thead><tbody id="tUlt"></tbody></table>
       </div>
     </section>
 
@@ -177,6 +156,12 @@
     <section class="view" id="v-operacoes">
       <div class="seg largo tres" role="group" aria-label="Estratégia"><button data-est="atual" aria-pressed="true" data-i18n="est_atual">Estratégia atual</button><button data-est="antiga" aria-pressed="false" data-i18n="est_antiga">Antiga (1 min)</button><button data-est="todas" aria-pressed="false" data-i18n="est_todas">Todas</button></div>
       <p class="p mut aviso-antiga" id="avisoAntiga" hidden data-i18n="antiga_aviso"></p>
+      <div class="card">
+        <div class="h"><b><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg><span data-i18n="evolucao">Evolução do resultado</span></b>
+          <div class="seg" role="group" aria-label="Período"><button data-per="7" aria-pressed="true" data-i18n="d7">7 dias</button><button data-per="30" aria-pressed="false" data-i18n="d30">30 dias</button><button data-per="0" aria-pressed="false" data-i18n="tudo">Tudo</button></div>
+        </div>
+        <div class="fig"><svg id="graf" aria-label="Evolução do resultado simulado"></svg><div class="vazio" id="grafVazio" hidden data-i18n="graf_vazio"></div></div>
+      </div>
       <div class="card">
         <div class="h"><b data-i18n="hoje">Hoje</b><span class="lab" id="hData"></span></div>
         <div class="grid3">
@@ -204,6 +189,21 @@
 
     <!-- ROBÔ -->
     <section class="view" id="v-robo">
+      <div class="card robo-card" id="robo" data-e="desligado">
+        <div class="robo-top">
+          <svg class="robo-ico grande" viewBox="0 0 54 54" aria-hidden="true"><line x1="27" y1="10" x2="27" y2="4" stroke="#3a4a40" stroke-width="2.5" stroke-linecap="round"/><circle class="luz" cx="27" cy="4" r="3"/><rect x="6" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="43" y="20" width="5" height="13" rx="2.5" fill="#1d2721" stroke="#22c55e" stroke-width="1.6"/><rect x="10" y="10" width="34" height="34" rx="11" fill="#0d1510" stroke="#22c55e" stroke-width="2.2"/><g class="olhos"><circle class="olho" cx="21" cy="25" r="3.6"/><circle class="olho" cx="33" cy="25" r="3.6"/></g><path d="M21 34 Q27 38 33 34" stroke="#22c55e" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+          <div class="robo-txt"><b class="rTit">—</b><span class="rSub">—</span></div>
+          <svg class="pulse-ico" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12h7l3-8 5 16 3-8h10"/></svg>
+        </div>
+        <div class="prog" aria-label="Etapa atual do robô">
+          <span class="barra" id="pBarra"></span>
+          <div class="passo" id="p0"><span data-i18n="analisando">ANALISANDO</span><i></i></div>
+          <div class="passo" id="p1"><span data-i18n="op_aberta">OPERAÇÃO ABERTA</span><i></i></div>
+          <div class="passo" id="p2"><span data-i18n="op_final">OPERAÇÃO FINALIZADA</span><i></i></div>
+        </div>
+        <div class="opline" id="opLine" hidden><span id="oTxt"></span><b id="oParc"></b></div>
+        <button class="bt g full" id="bRobo">—</button>
+      </div>
       <div class="card var-card"><div class="h"><b data-i18n="varredura_t">Varredura de mercados</b><span class="term-vivo">● LIVE</span></div>
         <p class="p mut" style="margin:0 0 4px;font-size:12.5px" data-i18n="varredura_p"></p><ul class="varr" id="varApp"></ul></div>
       <div class="terminal pequeno">
@@ -264,10 +264,16 @@
     <div class="dialog-box"><b id="dlgT"></b><p id="dlgP" class="p"></p>
       <div class="two"><button class="bt" id="dlgNao">Cancelar</button><button class="bt g" id="dlgSim">Confirmar</button></div></div>
   </div>
+  <div class="dialog" id="dlgMeta" hidden role="dialog" aria-modal="true" aria-labelledby="metaT">
+    <div class="dialog-box meta-box"><b id="metaT" data-i18n="meta_t">✅ Meta batida! Volte amanhã.</b>
+      <p class="p"><span data-i18n="meta_lucro">Lucro simulado de hoje</span>: <b class="pos" id="metaV">US$ 0,00</b></p>
+      <p class="p mut meta-nota" data-i18n="meta_nota">O robô não abre novas operações simuladas até amanhã. Saldo virtual, sem dinheiro real.</p>
+      <button class="bt g full" id="metaFechar" data-i18n="fechar">Fechar</button></div>
+  </div>
   <div class="toast" id="toast" role="status"></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

@@ -279,3 +279,22 @@ textarea{border-radius:12px;border:1px solid #2a352e;background:#0c110e;color:#f
 .vr.st-sinal>i,.vr.st-operacao>i{box-shadow:0 0 0 3px rgba(34,197,94,.25);animation:anel 1.6s infinite}
 .seg.tres{grid-template-columns:repeat(3,1fr)}.seg.tres button{font-size:12.5px}
 .aviso-antiga{margin:0;font-size:12.5px;border:1px solid #4a3a12;background:#1a1408;border-radius:12px;padding:8px 12px;color:#e8d49a}
+
+/* ===== v14: faixa compacta do robô + aviso de meta ===== */
+.faixa{display:flex;align-items:center;gap:12px;padding:10px 12px}
+.faixa .robo-ico{width:38px;height:38px;flex:none}
+.faixa .conn-txt b{font:700 15px Sora,sans-serif}
+.faixa .conn-txt span{font-size:12.5px;color:var(--mut)}
+.faixa[data-e=desligado] .olho{transform:scaleY(.2);fill:#335a41}
+.faixa[data-e=analisando] .olhos{animation:olhar 2.8s ease-in-out infinite}
+.faixa:not([data-e=desligado]) .luz{fill:var(--g);animation:pulso 1.2s infinite}
+.faixa[data-e=aberta] .luz,.faixa[data-e=meta] .luz,.faixa[data-e=pausado] .luz{fill:var(--amb)}
+.faixa[data-e=aberta] .conn-txt b{color:var(--amb)}
+.faixa[data-e=finalizada] .conn-txt b,.faixa[data-e=meta] .conn-txt b{color:var(--gl)}
+.faixa[data-e=aberta] .olho{animation:piscar 3.5s infinite}
+.robo-card[data-e=meta] .luz{fill:var(--amb);animation:none}
+.tab td small{font-size:11.5px}
+.meta-box{text-align:center}
+.meta-box>b{display:block;font:800 20px Sora,sans-serif;margin-bottom:8px}
+.meta-box .p b{font-size:17px}
+.meta-nota{font-size:12.5px}

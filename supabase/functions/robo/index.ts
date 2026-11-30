@@ -61,6 +61,19 @@ async function fechar(aberta: any, preco: number, motivo: string) {
   return resultado;
 }
 
+// Início do dia no horário de Brasília (UTC−3, sem horário de verão)
+const inicioDiaBR = () => new Date(new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10) + "T00:00:00-03:00").toISOString();
+
+// Meta diária da demo: soma o resultado líquido das operações fechadas hoje. Se passar da meta, não abre novas entradas até amanhã.
+async function metaDoDia(conta: any, cfg: any) {
+  const meta = Number(cfg.meta_diaria || 0);
+  if (!(meta > 0)) return null;
+  const { data } = await admin.from("operacoes").select("resultado").eq("user_id", conta.user_id).eq("status", "fechada").gte("fechada_em", inicioDiaBR());
+  const lucro = (data ?? []).reduce((s: number, o: any) => s + Number(o.resultado), 0);
+  const base = Number(conta.saldo) - lucro;
+  return { lucro, alvo: base * meta, batida: base > 0 && lucro >= base * meta };
+}
+
 const TXT_SAIDA: Record<string, string> = { alvo: "Alvo atingido", stop: "Stop de proteção acionado", tempo: "Tempo máximo da operação", desligado: "Robô desligado", pausa: "Parada emergencial" };
 
 async function processar(conta: any, cfg: any, m: Awaited<ReturnType<typeof mercado>>, sinal: any, atrUlt: number) {
@@ -83,6 +96,13 @@ async function processar(conta: any, cfg: any, m: Awaited<ReturnType<typeof merc
     return;
   }
   if (!conta.robo_ligado || cfg.pausado) return;
+
+  const meta = await metaDoDia(conta, cfg);
+  if (meta?.batida) {
+    const det = `Meta diária da demo atingida (+ US$ ${meta.lucro.toFixed(2)}). Novas entradas voltam amanhã.`;
+    if (conta.status !== "buscando" || conta.status_detalhe !== det) await status(conta.user_id, "buscando", det);
+    return;
+  }
 
   const ult = m.fechadas[m.fechadas.length - 1];
   const fimUlt = ult.t + MS[cfg.intervalo];

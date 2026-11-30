@@ -1,6 +1,6 @@
 // AutomaDólar — dados de mercado ao vivo (Binance) e terminal com as decisões reais do robô
-import { sb, SUPABASE_URL, SUPABASE_KEY, esc, preco, cls } from "./config.js?v=12";
-import { t, idioma, LOCALE } from "./i18n.js?v=12";
+import { sb, SUPABASE_URL, SUPABASE_KEY, esc, preco, cls } from "./config.js?v=14";
+import { t, idioma, LOCALE } from "./i18n.js?v=14";
 
 export const PARES = [
   { s: "btcusdt", n: "BTC/USDT", c: "#f7931a", l: "₿" },
