@@ -1,6 +1,6 @@
 // AutomaDólar — robô SIMULADO.
 // Preços reais da Binance, capital virtual. A decisão usa o mesmo núcleo (motor.js) dos backtests.
-// Nenhum resultado é escolhido: cada operação fecha só por stop, alvo, tempo ou desligamento, no preço real do momento.
+// Nenhum resultado é escolhido: cada operação fecha só por stop, alvo, tempo ou parada emergencial, no preço real do momento.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ESTRATEGIAS, atr, ema, rsi, planejarEntrada, resultadoOperacao, comSlippage, CUSTOS_PADRAO } from "./motor.js";
 
@@ -82,17 +82,20 @@ async function processar(conta: any, cfg: any, m: Awaited<ReturnType<typeof merc
 
   if (aberta) {
     let motivo: string | null = null;
+    // Agentes parados NÃO encerram a operação: ela segue até stop, alvo ou tempo. Só a parada emergencial do admin encerra.
     if (cfg.pausado) motivo = "pausa";
-    else if (!conta.robo_ligado) motivo = "desligado";
     else if (aberta.stop != null && (aberta.lado === "compra" ? m.preco <= +aberta.stop : m.preco >= +aberta.stop)) motivo = "stop";
     else if (aberta.alvo != null && (aberta.lado === "compra" ? m.preco >= +aberta.alvo : m.preco <= +aberta.alvo)) motivo = "alvo";
     else if (Date.now() - Date.parse(aberta.aberta_em) >= (p.max_velas || 1) * (MS[aberta.intervalo] ?? MS[cfg.intervalo])) motivo = "tempo";
     if (motivo) {
       const res = await fechar(aberta, m.preco, TXT_SAIDA[motivo]);
-      if (conta.robo_ligado && !cfg.pausado) await status(conta.user_id, "buscando", `Operação #${String(aberta.numero).padStart(3, "0")} encerrada (${TXT_SAIDA[motivo].toLowerCase()}): ${res >= 0 ? "+" : "−"} US$ ${Math.abs(res).toFixed(2)}. Buscando a próxima oportunidade.`);
+      const fim = `Operação #${String(aberta.numero).padStart(3, "0")} encerrada (${TXT_SAIDA[motivo].toLowerCase()}): ${res >= 0 ? "+" : "−"} US$ ${Math.abs(res).toFixed(2)}.`;
+      if (conta.robo_ligado && !cfg.pausado) await status(conta.user_id, "buscando", fim + " Buscando a próxima oportunidade.");
+      else if (!conta.robo_ligado) await status(conta.user_id, "desligado", fim + " Agentes parados.");
       return;
     }
-    if (conta.status !== "em_operacao") await status(conta.user_id, "em_operacao", `Operação em andamento: ${aberta.lado === "compra" ? "compra" : "venda"} de BTC.`);
+    const det = conta.robo_ligado ? `Operação em andamento: ${aberta.lado === "compra" ? "compra" : "venda"} de BTC.` : "Agentes parados. Acompanhando a operação aberta até o stop ou o alvo.";
+    if (conta.status !== "em_operacao" || conta.status_detalhe !== det) await status(conta.user_id, "em_operacao", det);
     return;
   }
   if (!conta.robo_ligado || cfg.pausado) return;
@@ -113,7 +116,9 @@ async function processar(conta: any, cfg: any, m: Awaited<ReturnType<typeof merc
     const saldo = Number(conta.saldo);
     const entrada = comSlippage(m.preco, sinal.lado, true, CUSTOS_PADRAO);
     const plano = planejarEntrada({ lado: sinal.lado, preco: entrada, atrValor: atrUlt, saldo, risco: Number(cfg.risco), stop_atr: p.stop_atr, alvo_r: p.alvo_r });
-    if (plano) {
+    // Valor escolhido pelo cliente: tamanho fixo da posição, nunca acima do saldo (sem alavancagem). Stop e alvo seguem a regra.
+    if (plano && Number(conta.valor_entrada) > 0) plano.nocional = Math.min(Number(conta.valor_entrada), saldo);
+    if (plano && plano.nocional >= 1) {
       const { count } = await admin.from("operacoes").select("id", { count: "exact", head: true }).eq("user_id", conta.user_id);
       const { error } = await admin.from("operacoes").insert({
         user_id: conta.user_id, numero: (count ?? 0) + 1, par: conta.par, lado: sinal.lado, valor: r2(plano.nocional), alavancagem: 1,

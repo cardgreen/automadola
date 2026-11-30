@@ -1,8 +1,8 @@
 // AutomaDólar — apresentação + app do cliente (ambiente demonstrativo)
-import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=14";
-import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=14";
-import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=14";
-import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=14";
+import { sb, $, esc, usd, sinal, cls, preco, pct, dataHora, inicioHojeBR, num, toast, confirmar } from "./config.js?v=15";
+import { ESTRATEGIAS, resultadoOperacao, comSlippage } from "./supabase/functions/_compartilhado/motor.js?v=15";
+import { t, idioma, definirIdioma, aplicar, FAQ, CHAVES, LOCALE } from "./i18n.js?v=15";
+import { iniciarCotacoes, aoAtualizar, cotacoes, montarFaixa, montarGrade, iniciarTerminal, montarAtividade, iniciarVarredura } from "./mercado.js?v=15";
 
 let iniciado = false, user = null, conta = null, cfg = null, ops = [], fechadas = [], fechs = [], tickets = [];
 let canal = null, rtOk = false, loop = null, periodo = 7, vistos = null, telaLogin = false;
@@ -178,21 +178,68 @@ function assinar() {
 }
 
 /* ================= AÇÕES ================= */
+// Chave e botão fazem a mesma coisa: parados → abre a janela de valor; rodando → parar agentes.
 async function alternarRobo() {
   if (!conta) return;
-  const ligar = !conta.robo_ligado;
-  if (!ligar && ops.some((o) => o.status === "aberta")) {
-    if (!(await confirmar("Desligar o robô?", "A operação simulada em andamento será encerrada agora, no preço atual do mercado.", "Desligar"))) return;
-  }
-  $("sw").disabled = $("bRobo").disabled = true;
-  const { error } = await sb.rpc("ligar_robo", { p_ligar: ligar });
-  if (error) { $("sw").disabled = $("bRobo").disabled = false; toast(error.message); return; }
-  conta.robo_ligado = ligar; conta.status = ligar ? "buscando" : "desligado"; render();
-  toast(ligar ? t("robo_op_t") : t("robo_desl_t"));
-  await sb.functions.invoke("robo", { body: { acao: "passo" } }).catch(() => {});
-  $("sw").disabled = $("bRobo").disabled = false;
+  if (!conta.robo_ligado) { abrirValor(); return; }
+  const aberta = ops.some((o) => o.status === "aberta");
+  if (!(await confirmar(t("parar_conf_t"), aberta ? t("parar_conf_aberta") : t("parar_conf_p"), t("parar_agentes")))) { render(); return; }
+  ocupado(true);
+  const { error } = await sb.rpc("ligar_robo", { p_ligar: false });
+  ocupado(false);
+  if (error) { toast(error.message); render(); return; }
+  conta.robo_ligado = false; conta.status = aberta ? "em_operacao" : "desligado"; render();
+  toast(t("ag_parados_toast"));
   carregar();
 }
+const ocupado = (b) => { $("sw").disabled = $("bRobo").disabled = b; };
+
+// Janela "Escolher valor da entrada"
+const VALOR_MIN = 10;
+function lerValor(txt) {
+  let s = String(txt || "").replace(/[^\d.,]/g, "");
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  return Number(s);
+}
+function validarValor() {
+  const saldo = +conta.saldo, v = lerValor($("inValor").value);
+  let erro = "";
+  if ($("inValor").value.trim() === "") erro = "";
+  else if (v == null) erro = t("v_invalido");
+  else if (v < VALOR_MIN) erro = t("v_min");
+  else if (v > saldo) erro = t("v_saldo");
+  $("valErr").textContent = erro;
+  const ok = v != null && v >= VALOR_MIN && v <= saldo && !cfg?.pausado;
+  $("valIniciar").disabled = !ok;
+  return ok ? v : null;
+}
+function abrirValor() {
+  if (cfg?.pausado) { toast(t("pausa_adm")); return; }
+  const saldo = +conta.saldo;
+  $("valSaldo").textContent = usd(saldo);
+  const sugestao = conta.valor_entrada && +conta.valor_entrada <= saldo ? +conta.valor_entrada : null;
+  $("inValor").value = sugestao ? String(sugestao.toFixed(2)).replace(".", ",") : "";
+  $("dlgValor").hidden = false;
+  validarValor();
+  setTimeout(() => $("inValor").focus(), 50);
+}
+const fecharValor = () => { $("dlgValor").hidden = true; render(); };
+$("inValor").addEventListener("input", validarValor);
+$("valCancelar").addEventListener("click", fecharValor);
+$("fValor").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = validarValor();
+  if (v == null) return;
+  $("valIniciar").disabled = true;
+  const { data, error } = await sb.rpc("iniciar_agentes", { p_valor: v });
+  if (error) { $("valErr").textContent = error.message; $("valIniciar").disabled = false; return; }
+  conta.valor_entrada = data ?? v; conta.robo_ligado = true; conta.status = "buscando";
+  fecharValor();
+  toast(t("ag_iniciados"));
+  await sb.functions.invoke("robo", { body: { acao: "passo" } }).catch(() => {});
+  carregar();
+});
 $("sw").addEventListener("click", alternarRobo);
 $("bRobo").addEventListener("click", alternarRobo);
 $("bReiniciar").addEventListener("click", async () => {
@@ -337,21 +384,7 @@ function metaHoje() {
 function renderConexao() {
   if (!conta) return;
   const binOk = Date.now() - (cotacoes.btcusdt?.t || 0) < 15000;
-  const pausa = cfg?.pausado, on = conta.robo_ligado, e = etapa();
-  const ult = ops.find((o) => o.status === "fechada"), a = ops.find((o) => o.status === "aberta");
-  const proxima = idioma() === "pt" && conta.status === "buscando" && /Próxima verificação/.test(conta.status_detalhe || "") ? conta.status_detalhe.replace("Analisando o mercado. ", "") : t("operando_auto");
-  const TXT = {
-    desligado: [t("f_desligado"), t("f_desligado_p")],
-    pausado: [t("pausados"), cfg?.motivo_pausa || t("pausa_adm")],
-    analisando: [t("f_analisando"), proxima],
-    aberta: [t("f_aberta"), a ? (a.lado === "compra" ? t("compra") : t("venda")) + " · " + (a.par || "BTCUSDT").replace("USDT", "/USDT") : ""],
-    finalizada: [t("f_finalizada"), ult ? t("res_reg") + ": " + sinal(ult.resultado) : ""],
-    meta: [t("f_meta"), t("f_meta_p")],
-  }[e];
-  let c = on ? "ok" : "off";
-  if (pausa || e === "meta") c = "parcial";
-  else if (on && !(binOk && rtOk)) { c = "parcial"; TXT[1] = t("reconectando") + " " + t("segue_servidor"); }
-  $("conn").dataset.c = c; $("conn").dataset.e = e; $("cTit").textContent = TXT[0]; $("cSub").textContent = TXT[1];
+  const pausa = cfg?.pausado, on = conta.robo_ligado;
   $("sw").setAttribute("aria-checked", on ? "true" : "false");
   $("sw").disabled = !!pausa && !on;
   $("pBin").textContent = binOk ? "✓" : "…";
@@ -370,11 +403,12 @@ function renderRobo() {
   const e = etapa();
   const ult = ops.find((o) => o.status === "fechada");
   const detServidor = idioma() === "pt" && conta?.status === "buscando" && conta.status_detalhe ? conta.status_detalhe : t("robo_op_p");
+  const on = conta?.robo_ligado;
   const T = {
-    desligado: [t("robo_desl_t"), t("robo_desl_p")],
+    desligado: [t("ag_desl_t"), t("ag_desl_p")],
     pausado: [t("pausados"), cfg?.motivo_pausa || t("pausa_adm")],
-    analisando: [t("robo_op_t"), detServidor],
-    aberta: [t("op_aberta_t"), t("op_aberta_p")],
+    analisando: [t("ag_on_t"), detServidor],
+    aberta: [t("op_aberta_t"), on ? t("op_aberta_p") : t("ag_parado_aberta_p")],
     finalizada: [t("op_final_t"), ult ? t("res_reg") + ": " + sinal(ult.resultado) : ""],
     meta: [t("f_meta"), t("f_meta_p")],
   }[e];
@@ -385,8 +419,10 @@ function renderRobo() {
   const idx = { analisando: 0, aberta: 1, finalizada: 2 }[e];
   ["p0", "p1", "p2"].forEach((id, i) => { $(id).className = "passo" + (idx == null ? "" : i < idx ? " feito" : i === idx ? " agora" : ""); });
   $("pBarra").style.width = idx == null ? "0" : (idx * 33.4) + "%";
-  const on = conta?.robo_ligado;
-  $("bRobo").textContent = on ? t("desligar") : t("ligar");
+  $("bRobo").textContent = on ? t("parar_agentes") : t("escolher_valor");
+  const temValor = on && +conta.valor_entrada > 0;
+  $("agValor").hidden = !temValor;
+  if (temValor) $("agValorV").textContent = usd(conta.valor_entrada);
   $("bRobo").className = "bt full " + (on ? "r" : "g");
   $("bRobo").disabled = !!cfg?.pausado && !on;
 }

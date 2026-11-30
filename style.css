@@ -298,3 +298,14 @@ textarea{border-radius:12px;border:1px solid #2a352e;background:#0c110e;color:#f
 .meta-box>b{display:block;font:800 20px Sora,sans-serif;margin-bottom:8px}
 .meta-box .p b{font-size:17px}
 .meta-nota{font-size:12.5px}
+
+/* ===== v15: card de agentes + janela de valor ===== */
+.ag-head{display:flex;align-items:center;justify-content:space-between;margin:-2px 0 8px}
+.ag-tag{font:800 11.5px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--gl);background:#10261a;border:1px solid #1d4a2e;border-radius:99px;padding:4px 10px}
+.ag-valor{margin-top:10px;font-size:13.5px;color:var(--mut);text-align:center}
+.ag-valor b{color:#fff;font-size:15px}
+.valor-box label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mut);text-align:left;margin-top:6px}
+.valor-box input{font-size:20px;font-weight:700;text-align:center}
+.valor-box .valor-saldo{font-size:13px;margin:8px 0 0}
+.valor-box .err{min-height:18px;margin:6px 0}
+.valor-box .bt[disabled]{opacity:.45;cursor:not-allowed}
