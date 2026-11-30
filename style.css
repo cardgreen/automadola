@@ -312,7 +312,7 @@ textarea{border-radius:12px;border:1px solid #2a352e;background:#0c110e;color:#f
 
 /* ===== v16: aba Início em tons neutros; verde só em detalhes (status ativo, resultado positivo) ===== */
 .saudacao{font:700 22px Sora,sans-serif;margin:4px 2px 2px;color:var(--ink);letter-spacing:-.01em}
-.app:has(#v-inicio.cur){background:#0b0c0d}
+.app[data-v=inicio]{background:#0b0c0d}
 #v-inicio{--card:#131416;--card2:#16171a;--line:#25272b;--mut:#9b9ea6;--ink:#eceef1}
 #v-inicio .card{background:var(--card);border-color:var(--line)}
 #v-inicio .stat svg{color:#8b8e96}
@@ -333,7 +333,7 @@ textarea{border-radius:12px;border:1px solid #2a352e;background:#0c110e;color:#f
 #v-inicio .tab td{border-bottom-color:#1d1f22}
 #v-inicio .cnt{background:#0f1012;border-color:var(--line)}
 #v-inicio .robo-top{gap:10px}
-.app:has(#v-inicio.cur) .nav{background:#0b0c0df2;border-top-color:#1d1f22}
-.app:has(#v-inicio.cur) .nav button[aria-current=page]{color:var(--ink)}
-.app:has(#v-inicio.cur) .nav button[aria-current=page]::after{box-shadow:none}
-.app:has(#v-inicio.cur) .logo svg{filter:none}
+.app[data-v=inicio] .nav{background:#0b0c0df2;border-top-color:#1d1f22}
+.app[data-v=inicio] .nav button[aria-current=page]{color:var(--ink)}
+.app[data-v=inicio] .nav button[aria-current=page]::after{box-shadow:none}
+.app[data-v=inicio] .logo svg{filter:none}
